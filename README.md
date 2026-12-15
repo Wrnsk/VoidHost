@@ -47,11 +47,10 @@ cmake --build build
 - `src/core/thememanager.*` — загрузка тем JSON, QSS и `QPalette`.
 - `resources/themes/*.json` — встроенные темы: Crimson Void, Dark, Light, Pure Void.
 - `resources/styles/app.qss` — шаблон стилей с токенами `${...}`.
-- `docs/ARCHITECTURE.md` — решения и открытые вопросы.
+- `docs/ARCHITECTURE.md` — архитектурные решения и этапы.
 
 ## Настройки и темы
 
 - Настройки: `<AppConfigLocation>/settings.ini` (путь печатается в консоль при запуске из Qt Creator).
 - Пользовательские темы: `<AppConfigLocation>/themes/<id>.json`. Файл с тем же `<id>`, что и встроенная, перекрывает её.
 - Чтобы добавить тему, скопируйте любой JSON из `resources/themes/` в пользовательскую папку и поменяйте цвета/имя.
-

@@ -41,3 +41,11 @@ qrc_*.cpp
 .DS_Store
 Thumbs.db
 
+# Personal notes: learning, questions, discussions, ideas (not part of the product)
+notes/
+
+# Python tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
