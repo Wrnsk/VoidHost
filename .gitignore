@@ -1,0 +1,43 @@
+# Qt Creator / IDE
+.qtcreator/
+*.user
+*.user.*
+CMakeLists.txt.user*
+*.autosave
+
+# CMake build directories
+build/
+build-*/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# Generated Qt files
+*_autogen/
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.moc
+*.rcc
+
+# Compiled binaries and objects
+*.exe
+*.dll
+*.a
+*.o
+*.obj
+*.pdb
+*.ilk
+*.idb
+
+# Temporary files
+*~
+*.swp
+*.orig
+*.rej
+*.bak
+.DS_Store
+Thumbs.db
+

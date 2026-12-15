@@ -1,0 +1,317 @@
+/* VoidHost style template. ThemeManager substitutes tokens before applying. */
+
+QMainWindow, QDialog {
+    background-color: ${window};
+    color: ${text};
+}
+
+QLabel {
+    color: ${text};
+}
+
+QToolTip {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    padding: ${paddingSmall}px;
+}
+
+/* ---- Menu bar and menus ---- */
+QMenuBar {
+    background-color: ${window};
+    color: ${text};
+}
+QMenuBar::item {
+    padding: 4px 10px;
+    background: transparent;
+    border-radius: ${radiusSmall}px;
+}
+QMenuBar::item:selected {
+    background-color: ${surfaceHover};
+}
+QMenu {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    padding: 4px;
+}
+QMenu::item {
+    padding: 6px 28px 6px 12px;
+    border-radius: ${radiusSmall}px;
+}
+QMenu::item:selected {
+    background-color: ${accent};
+    color: ${accentText};
+}
+QMenu::item:disabled {
+    color: ${textDisabled};
+}
+QMenu::separator {
+    height: 1px;
+    background: ${border};
+    margin: 4px 8px;
+}
+
+/* ---- App header and empty state ---- */
+QFrame#AppHeader {
+    background-color: ${surface};
+    border: none;
+    border-bottom: 1px solid ${border};
+}
+QLabel#AppTitle {
+    color: ${text};
+    font-size: 14pt;
+    font-weight: bold;
+}
+QLabel#AppSubtitle {
+    color: ${textMuted};
+}
+QLabel#EmptyStateTitle {
+    color: ${text};
+    font-size: 16pt;
+    font-weight: bold;
+}
+QLabel#EmptyStateHint {
+    color: ${textMuted};
+}
+
+/* ---- Status bar ---- */
+QStatusBar {
+    background-color: ${surface};
+    color: ${textMuted};
+    border-top: 1px solid ${border};
+}
+QStatusBar::item {
+    border: none;
+}
+
+/* ---- Buttons ---- */
+QPushButton {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+    padding: ${paddingSmall}px ${padding}px;
+    min-width: 64px;
+}
+QPushButton:hover {
+    background-color: ${surfaceHover};
+    border-color: ${accent};
+}
+QPushButton:pressed {
+    background-color: ${accentPressed};
+    border-color: ${accentPressed};
+    color: ${accentText};
+}
+QPushButton:disabled {
+    color: ${textDisabled};
+    background-color: ${surface};
+    border-color: ${border};
+}
+QPushButton:default {
+    background-color: ${accent};
+    border-color: ${accent};
+    color: ${accentText};
+}
+QPushButton:default:hover {
+    background-color: ${accentHover};
+    border-color: ${accentHover};
+}
+QPushButton:default:pressed {
+    background-color: ${accentPressed};
+    border-color: ${accentPressed};
+}
+QPushButton:default:disabled {
+    background-color: ${surfaceHover};
+    border-color: ${border};
+    color: ${textDisabled};
+}
+QToolButton {
+    background: transparent;
+    color: ${text};
+    border: none;
+    border-radius: ${radiusSmall}px;
+    padding: 4px 8px;
+}
+QToolButton:hover {
+    background-color: ${surfaceHover};
+}
+QToolButton:pressed {
+    background-color: ${accentPressed};
+    color: ${accentText};
+}
+
+/* ---- Inputs ---- */
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {
+    background-color: ${input};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+    padding: ${paddingSmall}px;
+    selection-background-color: ${selection};
+    selection-color: ${selectionText};
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QPlainTextEdit:focus, QTextEdit:focus {
+    border-color: ${accent};
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QDoubleSpinBox:disabled, QPlainTextEdit:disabled, QTextEdit:disabled {
+    color: ${textDisabled};
+    background-color: ${surface};
+}
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
+}
+QComboBox QAbstractItemView {
+    background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    selection-background-color: ${accent};
+    selection-color: ${accentText};
+    outline: none;
+}
+QCheckBox, QRadioButton {
+    color: ${text};
+    spacing: 8px;
+}
+
+/* ---- Item views ---- */
+QListView, QTreeView, QTableView {
+    background-color: ${input};
+    alternate-background-color: ${surface};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+    outline: none;
+    selection-background-color: ${selection};
+    selection-color: ${selectionText};
+}
+QListView::item, QTreeView::item, QTableView::item {
+    padding: ${paddingSmall}px;
+    border-radius: ${radiusSmall}px;
+}
+QListView::item:hover, QTreeView::item:hover {
+    background-color: ${surfaceHover};
+}
+QListView::item:selected, QTreeView::item:selected, QTableView::item:selected {
+    background-color: ${selection};
+    color: ${selectionText};
+}
+QHeaderView::section {
+    background-color: ${surface};
+    color: ${textMuted};
+    padding: ${paddingSmall}px;
+    border: none;
+    border-bottom: 1px solid ${border};
+}
+QTableView {
+    gridline-color: ${border};
+}
+QTableCornerButton::section {
+    background-color: ${surface};
+    border: none;
+}
+
+/* ---- Tabs ---- */
+QTabWidget::pane {
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+}
+QTabBar::tab {
+    background: transparent;
+    color: ${textMuted};
+    padding: ${paddingSmall}px ${padding}px;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+QTabBar::tab:hover {
+    color: ${text};
+}
+QTabBar::tab:selected {
+    color: ${text};
+    border-bottom: 2px solid ${accent};
+}
+
+/* ---- Group boxes ---- */
+QGroupBox {
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+    margin-top: 12px;
+    padding-top: 8px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 4px;
+    color: ${textMuted};
+}
+
+/* ---- Splitter ---- */
+QSplitter::handle {
+    background-color: ${border};
+}
+
+/* ---- Progress bar ---- */
+QProgressBar {
+    background-color: ${input};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: ${radiusSmall}px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background-color: ${accent};
+    border-radius: ${radiusSmall}px;
+}
+
+/* ---- Scroll bars ---- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 12px;
+    margin: 0;
+    border: none;
+}
+QScrollBar::handle:vertical {
+    background: ${border};
+    min-height: 24px;
+    border-radius: 6px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical:hover {
+    background: ${textMuted};
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+    background: none;
+}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 12px;
+    margin: 0;
+    border: none;
+}
+QScrollBar::handle:horizontal {
+    background: ${border};
+    min-width: 24px;
+    border-radius: 6px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: ${textMuted};
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0;
+    background: none;
+}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
+}
+QAbstractScrollArea::corner {
+    background: ${surface};
+    border: none;
+}

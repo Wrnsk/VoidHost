@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/">
+        <file>styles/app.qss</file>
+        <file>themes/crimson_void.json</file>
+        <file>themes/dark.json</file>
+        <file>themes/light.json</file>
+        <file>themes/pure_void.json</file>
+    </qresource>
+</RCC>
+

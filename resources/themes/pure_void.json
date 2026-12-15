@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "name": "Pure Void",
+    "variant": "dark",
+    "order": 3,
+    "colors": {
+        "window": "#000000",
+        "surface": "#0a0a0a",
+        "surfaceHover": "#191919",
+        "input": "#050505",
+        "border": "#262626",
+        "text": "#e0e0e0",
+        "textMuted": "#8a8a8a",
+        "textDisabled": "#4f4f4f",
+        "accent": "#e0e0e0",
+        "accentHover": "#ffffff",
+        "accentPressed": "#bdbdbd",
+        "accentText": "#000000",
+        "selection": "#333333",
+        "selectionText": "#ffffff",
+        "danger": "#f0f0f0",
+        "success": "#b8b8b8",
+        "warning": "#9a9a9a"
+    },
+    "sizes": {
+        "radius": 8,
+        "radiusSmall": 4,
+        "padding": 10,
+        "paddingSmall": 6,
+        "fontPt": 10
+    }
+}
+

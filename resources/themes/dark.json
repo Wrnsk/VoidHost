@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 1,
+    "name": "Dark",
+    "variant": "dark",
+    "order": 1,
+    "colors": {
+        "window": "#1e1e1e",
+        "surface": "#252526",
+        "surfaceHover": "#2d2d30",
+        "input": "#1e1e1e",
+        "border": "#3c3c3c",
+        "text": "#e6e6e6",
+        "textMuted": "#9a9a9a",
+        "textDisabled": "#6a6a6a",
+        "accent": "#569cd6",
+        "accentHover": "#6fb3e8",
+        "accentPressed": "#3a7fb8",
+        "accentText": "#ffffff",
+        "selection": "#264f78",
+        "selectionText": "#ffffff",
+        "danger": "#f14c4c",
+        "success": "#4ec9b0",
+        "warning": "#d7ba7d"
+    },
+    "sizes": {
+        "radius": 8,
+        "radiusSmall": 4,
+        "padding": 10,
+        "paddingSmall": 6,
+        "fontPt": 10
+    }
+}
+
