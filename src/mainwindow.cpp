@@ -1,11 +1,16 @@
 #include "mainwindow.h"
 
+#include "appicon.h"
 #include "settingsdialog.h"
 #include "core/hostprocess.h"
+#include "core/settingsmanager.h"
 #include "core/thememanager.h"
 
 #include <QAbstractItemView>
 #include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
@@ -31,6 +36,7 @@
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QSystemTrayIcon>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -92,7 +98,14 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::onHostLogLine);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
             this, &MainWindow::onThemeChanged);
+    connect(&SettingsManager::instance(), &SettingsManager::settingChanged,
+            this, [this](const QString &key, const QVariant &) {
+                if (key == SettingsKeys::TrayShowIcon || key == SettingsKeys::TrayCloseToTray)
+                    onTraySettingsChanged();
+            });
 
+    updateWindowIcon();
+    createTrayIcon();
     onHostsChanged();
 }
 
@@ -317,7 +330,7 @@ void MainWindow::createMenus()
     QAction *quitAction = fileMenu->addAction(tr("Выход"));
     quitAction->setShortcut(QKeySequence::Quit);
     quitAction->setMenuRole(QAction::QuitRole);
-    connect(quitAction, &QAction::triggered, this, &QWidget::close);
+    connect(quitAction, &QAction::triggered, this, &MainWindow::quitApplication);
 
     QMenu *settingsMenu = menuBar()->addMenu(tr("Настройки"));
     QAction *appearanceAction = settingsMenu->addAction(tr("Оформление…"));
@@ -440,6 +453,7 @@ void MainWindow::onHostsChanged()
         m_selectedFolder.clear();
 
     updateSelectedHostView();
+    updateTrayTooltip();
 }
 
 void MainWindow::onHostStateChanged(const QString &folderPath, HostProcess::State state)
@@ -452,6 +466,8 @@ void MainWindow::onHostStateChanged(const QString &folderPath, HostProcess::Stat
 
     if (folderPath == m_selectedFolder)
         updateSelectedHostView();
+
+    updateTrayTooltip();
 }
 
 void MainWindow::onHostLogLine(const QString &folderPath, const QString &line)
@@ -474,6 +490,7 @@ void MainWindow::onHostSelectionChanged()
 void MainWindow::onThemeChanged()
 {
     // Status dots are pixmaps coloured from the current theme, so rebuild them.
+    updateWindowIcon();
     onHostsChanged();
 }
 
@@ -623,4 +640,183 @@ QColor MainWindow::stateColor(HostProcess::State state) const
         break;
     }
     return ThemeManager::instance().color(QStringLiteral("textMuted"));
+}
+
+void MainWindow::updateWindowIcon()
+{
+    const QIcon icon = makeVoidHostIcon(ThemeManager::instance().color(QStringLiteral("accent")),
+                                        ThemeManager::instance().color(QStringLiteral("accentText")));
+    setWindowIcon(icon);
+    QApplication::setWindowIcon(icon);
+    if (m_trayIcon)
+        m_trayIcon->setIcon(icon);
+}
+
+void MainWindow::createTrayIcon()
+{
+    if (!QSystemTrayIcon::isSystemTrayAvailable())
+        return;
+
+    if (m_trayIcon) {
+        updateTrayVisibility();
+        return;
+    }
+
+    m_trayIcon = new QSystemTrayIcon(this);
+    m_trayMenu = new QMenu(this);
+    m_trayMenu->setObjectName(QStringLiteral("TrayMenu"));
+
+    QAction *showAction = m_trayMenu->addAction(tr("Открыть VoidHost"));
+    connect(showAction, &QAction::triggered, this, &MainWindow::showWindowFromTray);
+    m_trayMenu->addSeparator();
+
+    m_trayHostsMenu = m_trayMenu->addMenu(tr("Хосты"));
+    m_trayHostsMenu->setObjectName(QStringLiteral("TrayHostsMenu"));
+    connect(m_trayHostsMenu, &QMenu::aboutToShow, this, &MainWindow::onTrayMenuAboutToShow);
+    m_trayMenu->addSeparator();
+
+    QAction *quitAction = m_trayMenu->addAction(tr("Выход"));
+    connect(quitAction, &QAction::triggered, this, &MainWindow::quitApplication);
+
+    m_trayIcon->setContextMenu(m_trayMenu);
+    connect(m_trayIcon, &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+                if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
+                    showWindowFromTray();
+            });
+
+    m_trayIcon->setIcon(windowIcon());
+    updateTrayTooltip();
+    updateTrayVisibility();
+}
+
+void MainWindow::updateTrayVisibility()
+{
+    if (!m_trayIcon)
+        return;
+
+    if (SettingsManager::instance().boolValue(SettingsKeys::TrayShowIcon, true))
+        m_trayIcon->show();
+    else
+        m_trayIcon->hide();
+}
+
+void MainWindow::onTraySettingsChanged()
+{
+    if (!QSystemTrayIcon::isSystemTrayAvailable())
+        return;
+
+    if (!m_trayIcon)
+        createTrayIcon();
+    else
+        updateTrayVisibility();
+}
+
+void MainWindow::updateTrayTooltip()
+{
+    if (!m_trayIcon)
+        return;
+
+    int total = 0;
+    int running = 0;
+    const QList<HostManager::Entry> entries = m_hostManager->entries();
+    for (const HostManager::Entry &entry : entries) {
+        if (!entry.valid || !entry.process)
+            continue;
+        ++total;
+        if (entry.process->isActive())
+            ++running;
+    }
+
+    if (total == 0)
+        m_trayIcon->setToolTip(tr("VoidHost — хостов нет"));
+    else
+        m_trayIcon->setToolTip(tr("VoidHost — запущено %1 из %2").arg(running).arg(total));
+}
+
+void MainWindow::onTrayMenuAboutToShow()
+{
+    if (!m_trayHostsMenu)
+        return;
+
+    m_trayHostsMenu->clear();
+    const QList<HostManager::Entry> entries = m_hostManager->entries();
+    if (entries.isEmpty()) {
+        QAction *emptyAction = m_trayHostsMenu->addAction(tr("Хостов нет"));
+        emptyAction->setEnabled(false);
+        return;
+    }
+
+    for (const HostManager::Entry &entry : entries) {
+        if (!entry.valid || !entry.process) {
+            const QString folderName = QFileInfo(entry.folderPath).fileName();
+            QAction *action = m_trayHostsMenu->addAction(
+                tr("%1 — ошибка конфигурации").arg(folderName.isEmpty() ? tr("Хост") : folderName));
+            action->setEnabled(false);
+            continue;
+        }
+
+        const QString name = entry.config.name;
+        const QString folderPath = entry.folderPath;
+        const HostProcess::State state = entry.process->state();
+
+        if (state == HostProcess::State::Starting || state == HostProcess::State::Stopping) {
+            QAction *action = m_trayHostsMenu->addAction(
+                tr("%1 — %2").arg(name, HostProcess::stateText(state).toLower()));
+            action->setEnabled(false);
+            continue;
+        }
+
+        const bool running = entry.process->isActive();
+        QAction *action = m_trayHostsMenu->addAction(
+            running ? tr("Остановить %1").arg(name) : tr("Запустить %1").arg(name));
+        connect(action, &QAction::triggered, this, [this, folderPath, running]() {
+            const HostManager::Entry *current = m_hostManager->entryForFolder(folderPath);
+            if (!current || !current->valid || !current->process)
+                return;
+            if (running)
+                current->process->stop();
+            else
+                current->process->start();
+        });
+    }
+}
+
+void MainWindow::showWindowFromTray()
+{
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    raise();
+    activateWindow();
+}
+
+void MainWindow::quitApplication()
+{
+    m_forceQuit = true;
+    if (m_trayIcon)
+        m_trayIcon->hide();
+    close();
+    QCoreApplication::quit();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    const bool trayVisible = m_trayIcon && m_trayIcon->isVisible();
+    const bool closeToTray = SettingsManager::instance().boolValue(SettingsKeys::TrayCloseToTray, true);
+
+    if (!m_forceQuit && trayVisible && closeToTray) {
+        event->ignore();
+        hide();
+        if (!m_trayHintShown) {
+            m_trayHintShown = true;
+            m_trayIcon->showMessage(tr("VoidHost"),
+                                    tr("Приложение свёрнуто в трей. Двойной клик по значку откроет окно."),
+                                    QSystemTrayIcon::Information, 4000);
+        }
+        return;
+    }
+
+    QMainWindow::closeEvent(event);
 }

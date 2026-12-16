@@ -3,6 +3,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 
 class SettingsDialog : public QDialog
@@ -16,7 +17,8 @@ public:
 
 private:
     QComboBox *m_themeCombo = nullptr;
+    QCheckBox *m_showTrayCheck = nullptr;
+    QCheckBox *m_closeToTrayCheck = nullptr;
 };
 
 #endif // SETTINGSDIALOG_H
-

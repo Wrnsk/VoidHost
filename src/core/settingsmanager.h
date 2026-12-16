@@ -36,7 +36,8 @@ private:
 
 namespace SettingsKeys {
 inline constexpr auto ThemeName = "appearance/theme";
+inline constexpr auto TrayShowIcon = "tray/showIcon";
+inline constexpr auto TrayCloseToTray = "tray/closeToTray";
 }
 
 #endif // SETTINGSMANAGER_H
-

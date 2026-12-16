@@ -6,14 +6,17 @@
 #include <QMainWindow>
 
 class QColor;
+class QCloseEvent;
 class QIcon;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
 class QStackedWidget;
+class QSystemTrayIcon;
 
 class MainWindow : public QMainWindow
 {
@@ -22,6 +25,9 @@ class MainWindow : public QMainWindow
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void openSettings();
@@ -36,6 +42,10 @@ private slots:
     void onHostLogLine(const QString &folderPath, const QString &line);
     void onHostSelectionChanged();
     void onThemeChanged();
+    void showWindowFromTray();
+    void quitApplication();
+    void onTrayMenuAboutToShow();
+    void onTraySettingsChanged();
 
 private:
     void createCentralContent();
@@ -47,6 +57,10 @@ private:
     const HostManager::Entry *entryForFolder(const QString &folderPath) const;
     QListWidgetItem *itemForFolder(const QString &folderPath) const;
     void setSelectedFolder(const QString &folderPath);
+    void createTrayIcon();
+    void updateTrayVisibility();
+    void updateWindowIcon();
+    void updateTrayTooltip();
     QIcon dotIcon(const QColor &color) const;
     QColor stateColor(HostProcess::State state) const;
 
@@ -72,6 +86,11 @@ private:
     QPlainTextEdit *m_logConsole = nullptr;
     QSplitter *m_mainSplitter = nullptr;
     QSplitter *m_rightSplitter = nullptr;
+    QSystemTrayIcon *m_trayIcon = nullptr;
+    QMenu *m_trayMenu = nullptr;
+    QMenu *m_trayHostsMenu = nullptr;
+    bool m_forceQuit = false;
+    bool m_trayHintShown = false;
 };
 
 #endif // MAINWINDOW_H

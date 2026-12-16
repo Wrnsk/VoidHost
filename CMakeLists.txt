@@ -16,6 +16,8 @@ qt_add_executable(VoidHost
     WIN32
     MACOSX_BUNDLE
     src/main.cpp
+    src/appicon.cpp
+    src/appicon.h
     src/mainwindow.cpp
     src/mainwindow.h
     src/settingsdialog.cpp

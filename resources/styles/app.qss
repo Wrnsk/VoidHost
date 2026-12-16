@@ -267,6 +267,9 @@ QCheckBox, QRadioButton {
     color: ${text};
     spacing: 8px;
 }
+QCheckBox:disabled, QRadioButton:disabled {
+    color: ${textDisabled};
+}
 
 /* ---- Item views ---- */
 QListView, QTreeView, QTableView {
