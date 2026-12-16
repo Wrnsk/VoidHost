@@ -75,6 +75,71 @@ QLabel#EmptyStateHint {
     color: ${textMuted};
 }
 
+/* ---- Host workspace ---- */
+QFrame#HostSidebar {
+    background-color: ${surface};
+    border: none;
+    border-right: 1px solid ${border};
+}
+QFrame#DetailPanel {
+    background-color: ${window};
+    border: none;
+}
+QFrame#LogPanel {
+    background-color: ${window};
+    border: none;
+    border-top: 1px solid ${border};
+}
+QListWidget#HostList {
+    background-color: ${surface};
+    border: none;
+    border-radius: 0;
+    padding: 0;
+}
+QListWidget#HostList::item {
+    padding: ${paddingSmall}px;
+    border-radius: ${radiusSmall}px;
+}
+QLabel#SectionLabel {
+    color: ${textMuted};
+    font-weight: bold;
+}
+QLabel#DetailName {
+    color: ${text};
+    font-size: 18pt;
+    font-weight: bold;
+}
+QLabel#HostState {
+    font-weight: bold;
+}
+QLabel#HostState[state="stopped"] {
+    color: ${textMuted};
+}
+QLabel#HostState[state="starting"] {
+    color: ${warning};
+}
+QLabel#HostState[state="running"] {
+    color: ${success};
+}
+QLabel#HostState[state="stopping"] {
+    color: ${warning};
+}
+QLabel#HostState[state="error"] {
+    color: ${danger};
+}
+QLabel#ErrorText {
+    color: ${danger};
+}
+QPlainTextEdit#LogConsole {
+    background-color: ${input};
+    color: ${text};
+    border: 1px solid ${border};
+    border-radius: ${radius}px;
+    padding: ${paddingSmall}px;
+    selection-background-color: ${selection};
+    selection-color: ${selectionText};
+}
+
 /* ---- Status bar ---- */
 QStatusBar {
     background-color: ${surface};
@@ -125,6 +190,32 @@ QPushButton:default:disabled {
     background-color: ${surfaceHover};
     border-color: ${border};
     color: ${textDisabled};
+}
+QPushButton#PrimaryButton {
+    background-color: ${accent};
+    border-color: ${accent};
+    color: ${accentText};
+}
+QPushButton#PrimaryButton:hover {
+    background-color: ${accentHover};
+    border-color: ${accentHover};
+}
+QPushButton#PrimaryButton:pressed {
+    background-color: ${accentPressed};
+    border-color: ${accentPressed};
+}
+QPushButton#PrimaryButton:disabled {
+    background-color: ${surfaceHover};
+    border-color: ${border};
+    color: ${textDisabled};
+}
+QPushButton#DangerButton {
+    color: ${danger};
+}
+QPushButton#DangerButton:hover {
+    background-color: ${surfaceHover};
+    border-color: ${danger};
+    color: ${danger};
 }
 QToolButton {
     background: transparent;

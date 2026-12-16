@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # qt_standard_project_setup() enables AUTOMOC/AUTOUIC but not AUTORCC.
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Network)
 
 qt_standard_project_setup()
 
@@ -28,12 +28,16 @@ qt_add_executable(VoidHost
     src/core/hostconfig.h
     src/core/hostregistry.cpp
     src/core/hostregistry.h
+    src/core/hostprocess.cpp
+    src/core/hostprocess.h
+    src/core/hostmanager.cpp
+    src/core/hostmanager.h
     resources/app.qrc
 )
 
 target_include_directories(VoidHost PRIVATE src)
 
-target_link_libraries(VoidHost PRIVATE Qt6::Widgets)
+target_link_libraries(VoidHost PRIVATE Qt6::Widgets Qt6::Network)
 
 install(TARGETS VoidHost
     BUNDLE DESTINATION .

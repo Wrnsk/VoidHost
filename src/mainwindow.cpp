@@ -1,27 +1,102 @@
 #include "mainwindow.h"
 
 #include "settingsdialog.h"
+#include "core/hostprocess.h"
+#include "core/thememanager.h"
 
+#include <QAbstractItemView>
 #include <QAction>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFontDatabase>
+#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QSize>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QStyle>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
+
+namespace {
+
+QString stateKey(HostProcess::State state)
+{
+    switch (state) {
+    case HostProcess::State::Stopped:
+        return QStringLiteral("stopped");
+    case HostProcess::State::Starting:
+        return QStringLiteral("starting");
+    case HostProcess::State::Running:
+        return QStringLiteral("running");
+    case HostProcess::State::Stopping:
+        return QStringLiteral("stopping");
+    case HostProcess::State::Error:
+        return QStringLiteral("error");
+    }
+    return QStringLiteral("stopped");
+}
+
+void applyStateProperty(QLabel *label, const QString &state)
+{
+    label->setProperty("state", state);
+    label->style()->unpolish(label);
+    label->style()->polish(label);
+    label->update();
+}
+
+QString commandLine(const HostConfig &config)
+{
+    QStringList parts;
+    parts << config.command;
+    parts << config.args;
+    return parts.join(QLatin1Char(' '));
+}
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
     setWindowTitle(tr("VoidHost"));
-    resize(1100, 700);
-    setMinimumSize(800, 500);
+    resize(1200, 760);
+    setMinimumSize(900, 560);
+
+    m_hostManager = new HostManager(this);
 
     createCentralContent();
     createMenus();
+
+    connect(m_hostManager, &HostManager::hostsChanged,
+            this, &MainWindow::onHostsChanged);
+    connect(m_hostManager, &HostManager::hostStateChanged,
+            this, &MainWindow::onHostStateChanged);
+    connect(m_hostManager, &HostManager::hostLogLine,
+            this, &MainWindow::onHostLogLine);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
+            this, &MainWindow::onThemeChanged);
+
+    onHostsChanged();
 }
+
+MainWindow::~MainWindow() = default;
 
 void MainWindow::createCentralContent()
 {
@@ -49,17 +124,59 @@ void MainWindow::createCentralContent()
 
     rootLayout->addWidget(header);
 
-    auto *emptyState = new QWidget(central);
-    auto *emptyLayout = new QVBoxLayout(emptyState);
+    m_mainSplitter = new QSplitter(Qt::Horizontal, central);
+    m_mainSplitter->setHandleWidth(4);
+    m_mainSplitter->setChildrenCollapsible(false);
+
+    // ---- Left sidebar: host list ----
+    auto *sidebar = new QFrame(m_mainSplitter);
+    sidebar->setObjectName(QStringLiteral("HostSidebar"));
+    sidebar->setMinimumWidth(230);
+    sidebar->setMaximumWidth(360);
+
+    auto *sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(14, 16, 14, 16);
+    sidebarLayout->setSpacing(10);
+
+    auto *hostsLabel = new QLabel(tr("Хосты"), sidebar);
+    hostsLabel->setObjectName(QStringLiteral("SectionLabel"));
+
+    m_hostList = new QListWidget(sidebar);
+    m_hostList->setObjectName(QStringLiteral("HostList"));
+    m_hostList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_hostList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_hostList->setSpacing(2);
+
+    m_addButton = new QPushButton(tr("Добавить хост…"), sidebar);
+    m_addButton->setObjectName(QStringLiteral("PrimaryButton"));
+
+    sidebarLayout->addWidget(hostsLabel);
+    sidebarLayout->addWidget(m_hostList, 1);
+    sidebarLayout->addWidget(m_addButton);
+
+    connect(m_hostList, &QListWidget::currentItemChanged,
+            this, &MainWindow::onHostSelectionChanged);
+    connect(m_addButton, &QPushButton::clicked, this, &MainWindow::addHost);
+
+    // ---- Right side: details + logs ----
+    m_rightSplitter = new QSplitter(Qt::Vertical, m_mainSplitter);
+    m_rightSplitter->setHandleWidth(4);
+    m_rightSplitter->setChildrenCollapsible(false);
+
+    m_detailStack = new QStackedWidget(m_rightSplitter);
+
+    auto *emptyPage = new QWidget(m_detailStack);
+    auto *emptyLayout = new QVBoxLayout(emptyPage);
     emptyLayout->setContentsMargins(24, 24, 24, 24);
     emptyLayout->setSpacing(8);
     emptyLayout->addStretch();
 
-    auto *emptyTitle = new QLabel(tr("Пока здесь пусто"), emptyState);
+    auto *emptyTitle = new QLabel(tr("Пока здесь пусто"), emptyPage);
     emptyTitle->setObjectName(QStringLiteral("EmptyStateTitle"));
     emptyTitle->setAlignment(Qt::AlignCenter);
 
-    auto *emptyHint = new QLabel(tr("Здесь появится список хостов и управление ими."), emptyState);
+    auto *emptyHint = new QLabel(tr("Нажмите «Добавить хост…» и выберите папку, в которой лежит host.json."),
+                                 emptyPage);
     emptyHint->setObjectName(QStringLiteral("EmptyStateHint"));
     emptyHint->setAlignment(Qt::AlignCenter);
     emptyHint->setWordWrap(true);
@@ -67,14 +184,136 @@ void MainWindow::createCentralContent()
     emptyLayout->addWidget(emptyTitle);
     emptyLayout->addWidget(emptyHint);
     emptyLayout->addStretch();
+    m_detailStack->addWidget(emptyPage);
 
-    rootLayout->addWidget(emptyState, 1);
+    auto *detailPage = new QFrame(m_detailStack);
+    detailPage->setObjectName(QStringLiteral("DetailPanel"));
+
+    auto *detailsLayout = new QVBoxLayout(detailPage);
+    detailsLayout->setContentsMargins(24, 24, 24, 16);
+    detailsLayout->setSpacing(12);
+
+    auto *titleRow = new QHBoxLayout;
+    titleRow->setSpacing(12);
+
+    m_detailName = new QLabel(detailPage);
+    m_detailName->setObjectName(QStringLiteral("DetailName"));
+    m_detailName->setWordWrap(true);
+    m_detailState = new QLabel(detailPage);
+    m_detailState->setObjectName(QStringLiteral("HostState"));
+    m_detailState->setProperty("state", QStringLiteral("stopped"));
+    m_detailState->setText(HostProcess::stateText(HostProcess::State::Stopped));
+
+    titleRow->addWidget(m_detailName, 1);
+    titleRow->addWidget(m_detailState, 0, Qt::AlignTop | Qt::AlignRight);
+    detailsLayout->addLayout(titleRow);
+
+    m_detailError = new QLabel(detailPage);
+    m_detailError->setObjectName(QStringLiteral("ErrorText"));
+    m_detailError->setWordWrap(true);
+    m_detailError->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_detailError->hide();
+    detailsLayout->addWidget(m_detailError);
+
+    auto *form = new QFormLayout;
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setHorizontalSpacing(18);
+    form->setVerticalSpacing(8);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    auto makeValueLabel = [detailPage]() {
+        auto *label = new QLabel(detailPage);
+        label->setWordWrap(true);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        return label;
+    };
+
+    m_detailPath = makeValueLabel();
+    m_detailCommand = makeValueLabel();
+    m_detailPort = makeValueLabel();
+    m_detailPid = makeValueLabel();
+
+    form->addRow(tr("Папка:"), m_detailPath);
+    form->addRow(tr("Команда:"), m_detailCommand);
+    form->addRow(tr("Порт:"), m_detailPort);
+    form->addRow(tr("PID:"), m_detailPid);
+    detailsLayout->addLayout(form);
+
+    auto *buttonsRow = new QHBoxLayout;
+    buttonsRow->setSpacing(8);
+
+    m_startButton = new QPushButton(tr("Запустить"), detailPage);
+    m_startButton->setObjectName(QStringLiteral("PrimaryButton"));
+    m_stopButton = new QPushButton(tr("Остановить"), detailPage);
+    m_restartButton = new QPushButton(tr("Перезапустить"), detailPage);
+    m_openFolderButton = new QPushButton(tr("Открыть папку"), detailPage);
+    m_removeButton = new QPushButton(tr("Убрать хост"), detailPage);
+    m_removeButton->setObjectName(QStringLiteral("DangerButton"));
+
+    buttonsRow->addWidget(m_startButton);
+    buttonsRow->addWidget(m_stopButton);
+    buttonsRow->addWidget(m_restartButton);
+    buttonsRow->addStretch();
+    buttonsRow->addWidget(m_openFolderButton);
+    buttonsRow->addWidget(m_removeButton);
+    detailsLayout->addLayout(buttonsRow);
+    detailsLayout->addStretch();
+
+    connect(m_startButton, &QPushButton::clicked, this, &MainWindow::startSelectedHost);
+    connect(m_stopButton, &QPushButton::clicked, this, &MainWindow::stopSelectedHost);
+    connect(m_restartButton, &QPushButton::clicked, this, &MainWindow::restartSelectedHost);
+    connect(m_openFolderButton, &QPushButton::clicked, this, &MainWindow::openSelectedHostFolder);
+    connect(m_removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedHost);
+
+    m_detailStack->addWidget(detailPage);
+
+    auto *logPanel = new QFrame(m_rightSplitter);
+    logPanel->setObjectName(QStringLiteral("LogPanel"));
+
+    auto *logLayout = new QVBoxLayout(logPanel);
+    logLayout->setContentsMargins(16, 10, 16, 12);
+    logLayout->setSpacing(6);
+
+    auto *logLabel = new QLabel(tr("Логи"), logPanel);
+    logLabel->setObjectName(QStringLiteral("SectionLabel"));
+
+    m_logConsole = new QPlainTextEdit(logPanel);
+    m_logConsole->setObjectName(QStringLiteral("LogConsole"));
+    m_logConsole->setReadOnly(true);
+    m_logConsole->setMaximumBlockCount(5000);
+    m_logConsole->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_logConsole->setPlaceholderText(tr("Здесь будут логи выбранного хоста"));
+    m_logConsole->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+
+    logLayout->addWidget(logLabel);
+    logLayout->addWidget(m_logConsole, 1);
+
+    m_rightSplitter->addWidget(m_detailStack);
+    m_rightSplitter->addWidget(logPanel);
+    m_rightSplitter->setStretchFactor(0, 2);
+    m_rightSplitter->setStretchFactor(1, 1);
+    m_rightSplitter->setSizes({520, 240});
+
+    m_mainSplitter->addWidget(sidebar);
+    m_mainSplitter->addWidget(m_rightSplitter);
+    m_mainSplitter->setStretchFactor(0, 0);
+    m_mainSplitter->setStretchFactor(1, 1);
+    m_mainSplitter->setSizes({260, 940});
+
+    rootLayout->addWidget(m_mainSplitter, 1);
     setCentralWidget(central);
 }
 
 void MainWindow::createMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
+
+    QAction *addHostAction = fileMenu->addAction(tr("Добавить хост…"));
+    addHostAction->setShortcut(QKeySequence::Open);
+    connect(addHostAction, &QAction::triggered, this, &MainWindow::addHost);
+
+    fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(tr("Выход"));
     quitAction->setShortcut(QKeySequence::Quit);
     quitAction->setMenuRole(QAction::QuitRole);
@@ -93,3 +332,295 @@ void MainWindow::openSettings()
     dialog.exec();
 }
 
+void MainWindow::addHost()
+{
+    const QString folder = QFileDialog::getExistingDirectory(
+        this, tr("Выберите папку хоста"), QString(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+    if (folder.isEmpty())
+        return;
+
+    QString error;
+    if (!m_hostManager->addHost(folder, &error)) {
+        QMessageBox::warning(this, tr("Не удалось добавить хост"), error);
+        return;
+    }
+
+    const QString normalized = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
+    setSelectedFolder(normalized);
+}
+
+void MainWindow::removeSelectedHost()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (!entry)
+        return;
+
+    const QString folderPath = entry->folderPath;
+    const QString displayName = entry->valid
+        ? entry->config.name
+        : QFileInfo(entry->folderPath).fileName();
+
+    QString question = tr("Убрать хост «%1» из списка VoidHost? Файлы на диске не удаляются.").arg(displayName);
+    if (entry->valid && entry->process && entry->process->isActive())
+        question += tr("\nЗапущенный процесс будет остановлен.");
+
+    QMessageBox box(QMessageBox::Question, tr("Убрать хост"), question, QMessageBox::NoButton, this);
+    QPushButton *removeButton = box.addButton(tr("Убрать"), QMessageBox::DestructiveRole);
+    box.addButton(tr("Отмена"), QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != removeButton)
+        return;
+
+    QString error;
+    if (!m_hostManager->removeHost(folderPath, &error))
+        QMessageBox::warning(this, tr("Не удалось убрать хост"), error);
+}
+
+void MainWindow::startSelectedHost()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (entry && entry->valid && entry->process)
+        entry->process->start();
+}
+
+void MainWindow::stopSelectedHost()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (entry && entry->valid && entry->process)
+        entry->process->stop();
+}
+
+void MainWindow::restartSelectedHost()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (entry && entry->valid && entry->process)
+        entry->process->restart();
+}
+
+void MainWindow::openSelectedHostFolder()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (entry)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath));
+}
+
+void MainWindow::onHostsChanged()
+{
+    m_entries = m_hostManager->entries();
+    const QString previousFolder = m_selectedFolder;
+    int selectedRow = -1;
+
+    {
+        const QSignalBlocker blocker(m_hostList);
+        m_hostList->clear();
+
+        for (int i = 0; i < m_entries.size(); ++i) {
+            const HostManager::Entry &entry = m_entries.at(i);
+            auto *item = new QListWidgetItem;
+            item->setData(Qt::UserRole, entry.folderPath);
+            item->setSizeHint(QSize(0, 54));
+            updateHostItem(item, entry);
+            m_hostList->addItem(item);
+
+            if (entry.folderPath == previousFolder)
+                selectedRow = i;
+        }
+
+        if (selectedRow < 0 && !m_entries.isEmpty())
+            selectedRow = 0;
+
+        if (selectedRow >= 0)
+            m_hostList->setCurrentRow(selectedRow);
+    }
+
+    if (selectedRow >= 0)
+        m_selectedFolder = m_entries.at(selectedRow).folderPath;
+    else
+        m_selectedFolder.clear();
+
+    updateSelectedHostView();
+}
+
+void MainWindow::onHostStateChanged(const QString &folderPath, HostProcess::State state)
+{
+    Q_UNUSED(state);
+    const HostManager::Entry *entry = entryForFolder(folderPath);
+    QListWidgetItem *item = itemForFolder(folderPath);
+    if (entry && item)
+        updateHostItem(item, *entry);
+
+    if (folderPath == m_selectedFolder)
+        updateSelectedHostView();
+}
+
+void MainWindow::onHostLogLine(const QString &folderPath, const QString &line)
+{
+    if (folderPath != m_selectedFolder)
+        return;
+
+    m_logConsole->appendPlainText(line);
+    QScrollBar *scrollBar = m_logConsole->verticalScrollBar();
+    scrollBar->setValue(scrollBar->maximum());
+}
+
+void MainWindow::onHostSelectionChanged()
+{
+    const QListWidgetItem *item = m_hostList->currentItem();
+    m_selectedFolder = item ? item->data(Qt::UserRole).toString() : QString();
+    updateSelectedHostView();
+}
+
+void MainWindow::onThemeChanged()
+{
+    // Status dots are pixmaps coloured from the current theme, so rebuild them.
+    onHostsChanged();
+}
+
+void MainWindow::updateHostItem(QListWidgetItem *item, const HostManager::Entry &entry) const
+{
+    if (!item)
+        return;
+
+    if (entry.valid && entry.process) {
+        const HostProcess::State state = entry.process->state();
+        item->setText(entry.config.name + QLatin1Char('\n') + HostProcess::stateText(state));
+        item->setIcon(dotIcon(stateColor(state)));
+    } else {
+        const QString folderName = QFileInfo(entry.folderPath).fileName();
+        const QString displayName = folderName.isEmpty() ? tr("Хост") : folderName;
+        item->setText(displayName + QLatin1Char('\n') + tr("Ошибка конфигурации"));
+        item->setIcon(dotIcon(ThemeManager::instance().color(QStringLiteral("danger"))));
+    }
+}
+
+const HostManager::Entry *MainWindow::entryForFolder(const QString &folderPath) const
+{
+    for (const HostManager::Entry &entry : m_entries) {
+        if (entry.folderPath == folderPath)
+            return &entry;
+    }
+    return nullptr;
+}
+
+QListWidgetItem *MainWindow::itemForFolder(const QString &folderPath) const
+{
+    for (int i = 0; i < m_hostList->count(); ++i) {
+        QListWidgetItem *item = m_hostList->item(i);
+        if (item->data(Qt::UserRole).toString() == folderPath)
+            return item;
+    }
+    return nullptr;
+}
+
+void MainWindow::setSelectedFolder(const QString &folderPath)
+{
+    QListWidgetItem *item = itemForFolder(folderPath);
+    if (item)
+        m_hostList->setCurrentItem(item);
+}
+
+void MainWindow::updateSelectedHostView()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (!entry) {
+        m_detailStack->setCurrentIndex(0);
+        m_logConsole->clear();
+        return;
+    }
+
+    m_detailStack->setCurrentIndex(1);
+    m_detailPath->setText(QDir::toNativeSeparators(entry->folderPath));
+    m_openFolderButton->setEnabled(QDir(entry->folderPath).exists());
+
+    if (!entry->valid) {
+        const QString folderName = QFileInfo(entry->folderPath).fileName();
+        m_detailName->setText(folderName.isEmpty() ? tr("Хост") : folderName);
+        applyStateProperty(m_detailState, QStringLiteral("error"));
+        m_detailState->setText(tr("Ошибка"));
+        m_detailCommand->setText(QStringLiteral("—"));
+        m_detailPort->setText(QStringLiteral("—"));
+        m_detailPid->setText(QStringLiteral("—"));
+        m_detailError->setText(entry->error);
+        m_detailError->show();
+        m_startButton->setEnabled(false);
+        m_stopButton->setEnabled(false);
+        m_restartButton->setEnabled(false);
+        m_removeButton->setEnabled(true);
+        m_logConsole->clear();
+        return;
+    }
+
+    HostProcess *process = entry->process;
+    if (!process) {
+        return;
+    }
+
+    const HostProcess::State state = process->state();
+    m_detailName->setText(entry->config.name);
+    applyStateProperty(m_detailState, stateKey(state));
+    m_detailState->setText(HostProcess::stateText(state));
+    m_detailCommand->setText(commandLine(entry->config));
+    m_detailCommand->setToolTip(QDir::toNativeSeparators(entry->config.resolvedProgram()));
+    m_detailPort->setText(entry->config.port.has_value()
+                              ? QString::number(*entry->config.port)
+                              : QStringLiteral("—"));
+    m_detailPid->setText(process->pid() > 0 ? QString::number(process->pid()) : QStringLiteral("—"));
+
+    const QString error = process->lastError();
+    m_detailError->setText(error);
+    m_detailError->setVisible(!error.isEmpty());
+
+    const bool active = process->isActive();
+    m_startButton->setEnabled(!active);
+    m_stopButton->setEnabled(active);
+    m_restartButton->setEnabled(true);
+    m_removeButton->setEnabled(true);
+
+    updateLogView();
+}
+
+void MainWindow::updateLogView()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (!entry) {
+        m_logConsole->clear();
+        return;
+    }
+
+    if (entry->valid && entry->process) {
+        m_logConsole->setPlainText(entry->process->logHistory().join(QLatin1Char('\n')));
+        QScrollBar *scrollBar = m_logConsole->verticalScrollBar();
+        scrollBar->setValue(scrollBar->maximum());
+    } else {
+        m_logConsole->clear();
+    }
+}
+
+QIcon MainWindow::dotIcon(const QColor &color) const
+{
+    QPixmap pixmap(12, 12);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(color);
+    painter.drawEllipse(QRectF(1.5, 1.5, 9.0, 9.0));
+    return QIcon(pixmap);
+}
+
+QColor MainWindow::stateColor(HostProcess::State state) const
+{
+    switch (state) {
+    case HostProcess::State::Running:
+        return ThemeManager::instance().color(QStringLiteral("success"));
+    case HostProcess::State::Starting:
+    case HostProcess::State::Stopping:
+        return ThemeManager::instance().color(QStringLiteral("warning"));
+    case HostProcess::State::Error:
+        return ThemeManager::instance().color(QStringLiteral("danger"));
+    case HostProcess::State::Stopped:
+        break;
+    }
+    return ThemeManager::instance().color(QStringLiteral("textMuted"));
+}
