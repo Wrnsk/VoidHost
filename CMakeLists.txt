@@ -24,6 +24,10 @@ qt_add_executable(VoidHost
     src/core/settingsmanager.h
     src/core/thememanager.cpp
     src/core/thememanager.h
+    src/core/hostconfig.cpp
+    src/core/hostconfig.h
+    src/core/hostregistry.cpp
+    src/core/hostregistry.h
     resources/app.qrc
 )
 

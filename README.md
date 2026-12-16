@@ -11,7 +11,8 @@
 - есть главное окно-заглушка;
 - работают темы оформления и выбор темы в настройках;
 - настройки хранятся в INI;
-- списка хостов, запуска сервисов, логов и трея пока нет.
+- готовы внутренние классы `HostConfig` и `HostRegistry` (разбор `host.json` и реестр путей хостов), но интерфейс их пока не использует;
+- запуска сервисов, логов и трея пока нет.
 
 ## Стек
 
@@ -45,6 +46,8 @@ cmake --build build
 - `src/settingsdialog.*` — диалог настроек (пока только выбор темы).
 - `src/core/settingsmanager.*` — обёртка над `QSettings` (INI).
 - `src/core/thememanager.*` — загрузка тем JSON, QSS и `QPalette`.
+- `src/core/hostconfig.*` — чтение, проверка и запись `host.json`.
+- `src/core/hostregistry.*` — реестр путей к папкам хостов (`hosts.json` в конфигурации приложения).
 - `resources/themes/*.json` — встроенные темы: Crimson Void, Dark, Light, Pure Void.
 - `resources/styles/app.qss` — шаблон стилей с токенами `${...}`.
 - `docs/ARCHITECTURE.md` — архитектурные решения и этапы.
