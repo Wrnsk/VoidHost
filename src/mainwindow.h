@@ -31,6 +31,7 @@ protected:
 
 private slots:
     void openSettings();
+    void createHost();
     void addHost();
     void removeSelectedHost();
     void startSelectedHost();
@@ -70,6 +71,7 @@ private:
 
     QListWidget *m_hostList = nullptr;
     QPushButton *m_addButton = nullptr;
+    QPushButton *m_addExistingButton = nullptr;
     QStackedWidget *m_detailStack = nullptr;
     QLabel *m_detailName = nullptr;
     QLabel *m_detailState = nullptr;

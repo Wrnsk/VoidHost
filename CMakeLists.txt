@@ -22,6 +22,8 @@ qt_add_executable(VoidHost
     src/mainwindow.h
     src/settingsdialog.cpp
     src/settingsdialog.h
+    src/hostwizard.cpp
+    src/hostwizard.h
     src/core/settingsmanager.cpp
     src/core/settingsmanager.h
     src/core/thememanager.cpp

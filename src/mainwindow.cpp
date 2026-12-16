@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "appicon.h"
+#include "hostwizard.h"
 #include "settingsdialog.h"
 #include "core/hostprocess.h"
 #include "core/settingsmanager.h"
@@ -160,16 +161,21 @@ void MainWindow::createCentralContent()
     m_hostList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_hostList->setSpacing(2);
 
-    m_addButton = new QPushButton(tr("Добавить хост…"), sidebar);
+    m_addButton = new QPushButton(tr("Создать хост…"), sidebar);
     m_addButton->setObjectName(QStringLiteral("PrimaryButton"));
+
+    m_addExistingButton = new QPushButton(tr("Добавить существующий…"), sidebar);
+    m_addExistingButton->setObjectName(QStringLiteral("LinkButton"));
 
     sidebarLayout->addWidget(hostsLabel);
     sidebarLayout->addWidget(m_hostList, 1);
     sidebarLayout->addWidget(m_addButton);
+    sidebarLayout->addWidget(m_addExistingButton);
 
     connect(m_hostList, &QListWidget::currentItemChanged,
             this, &MainWindow::onHostSelectionChanged);
-    connect(m_addButton, &QPushButton::clicked, this, &MainWindow::addHost);
+    connect(m_addButton, &QPushButton::clicked, this, &MainWindow::createHost);
+    connect(m_addExistingButton, &QPushButton::clicked, this, &MainWindow::addHost);
 
     // ---- Right side: details + logs ----
     m_rightSplitter = new QSplitter(Qt::Vertical, m_mainSplitter);
@@ -188,7 +194,7 @@ void MainWindow::createCentralContent()
     emptyTitle->setObjectName(QStringLiteral("EmptyStateTitle"));
     emptyTitle->setAlignment(Qt::AlignCenter);
 
-    auto *emptyHint = new QLabel(tr("Нажмите «Добавить хост…» и выберите папку, в которой лежит host.json."),
+    auto *emptyHint = new QLabel(tr("Нажмите «Создать хост…», чтобы добавить сервис за пару шагов. Если у вас уже есть host.json — используйте «Добавить существующий…»."),
                                  emptyPage);
     emptyHint->setObjectName(QStringLiteral("EmptyStateHint"));
     emptyHint->setAlignment(Qt::AlignCenter);
@@ -322,7 +328,11 @@ void MainWindow::createMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
 
-    QAction *addHostAction = fileMenu->addAction(tr("Добавить хост…"));
+    QAction *createHostAction = fileMenu->addAction(tr("Создать хост…"));
+    createHostAction->setShortcut(QKeySequence::New);
+    connect(createHostAction, &QAction::triggered, this, &MainWindow::createHost);
+
+    QAction *addHostAction = fileMenu->addAction(tr("Добавить существующий…"));
     addHostAction->setShortcut(QKeySequence::Open);
     connect(addHostAction, &QAction::triggered, this, &MainWindow::addHost);
 
@@ -343,6 +353,40 @@ void MainWindow::openSettings()
 {
     SettingsDialog dialog(this);
     dialog.exec();
+}
+
+void MainWindow::createHost()
+{
+    HostWizardDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const HostConfig config = dialog.config();
+    const QString folder = QDir::cleanPath(config.folderPath);
+
+    if (!dialog.openExisting()) {
+        QString error;
+        if (!config.save(&error)) {
+            QMessageBox::warning(this, tr("Не удалось создать host.json"), error);
+            return;
+        }
+    }
+
+    if (!m_hostManager->entryForFolder(folder)) {
+        QString error;
+        if (!m_hostManager->addHost(folder, &error)) {
+            QMessageBox::warning(this, tr("Не удалось добавить хост"), error);
+            return;
+        }
+    }
+
+    setSelectedFolder(folder);
+
+    if (dialog.startAfterAdd()) {
+        const HostManager::Entry *entry = m_hostManager->entryForFolder(folder);
+        if (entry && entry->valid && entry->process)
+            entry->process->start();
+    }
 }
 
 void MainWindow::addHost()

@@ -130,6 +130,9 @@ QLabel#HostState[state="error"] {
 QLabel#ErrorText {
     color: ${danger};
 }
+QLabel#HintText {
+    color: ${textMuted};
+}
 QPlainTextEdit#LogConsole {
     background-color: ${input};
     color: ${text};
@@ -216,6 +219,21 @@ QPushButton#DangerButton:hover {
     background-color: ${surfaceHover};
     border-color: ${danger};
     color: ${danger};
+}
+QPushButton#LinkButton {
+    background: transparent;
+    border: none;
+    color: ${textMuted};
+    padding: 4px;
+    min-width: 0;
+}
+QPushButton#LinkButton:hover {
+    background: transparent;
+    color: ${text};
+}
+QPushButton#LinkButton:pressed {
+    background: transparent;
+    color: ${accent};
 }
 QToolButton {
     background: transparent;

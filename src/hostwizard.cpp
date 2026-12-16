@@ -1,0 +1,283 @@
+#include "hostwizard.h"
+
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHostAddress>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTcpServer>
+#include <QVBoxLayout>
+#include <QWidget>
+
+namespace {
+
+QWidget *makeRow(QWidget *field, QWidget *button, QWidget *parent)
+{
+    auto *row = new QWidget(parent);
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(6);
+    layout->addWidget(field, 1);
+    layout->addWidget(button);
+    return row;
+}
+
+int freePortSuggestion()
+{
+    for (int port = 8080; port < 8100; ++port) {
+        QTcpServer probe;
+        if (probe.listen(QHostAddress::LocalHost, static_cast<quint16>(port))) {
+            probe.close();
+            return port;
+        }
+    }
+    return 8080;
+}
+
+} // namespace
+
+HostWizardDialog::HostWizardDialog(QWidget *parent)
+    : QDialog(parent)
+{
+    setWindowTitle(tr("Новый хост"));
+    setMinimumWidth(620);
+
+    m_nameEdit = new QLineEdit(this);
+    m_nameEdit->setObjectName(QStringLiteral("WizardName"));
+    m_nameEdit->setPlaceholderText(tr("Например, VoidCRM"));
+
+    m_programEdit = new QLineEdit(this);
+    m_programEdit->setObjectName(QStringLiteral("WizardProgram"));
+    m_programEdit->setPlaceholderText(tr("Путь к программе (.exe)"));
+    auto *programBrowse = new QPushButton(tr("Обзор…"), this);
+    connect(programBrowse, &QPushButton::clicked, this, &HostWizardDialog::browseProgram);
+    connect(m_programEdit, &QLineEdit::textChanged, this, &HostWizardDialog::onProgramChanged);
+
+    m_portCheck = new QCheckBox(tr("Программа открывает порт (веб-сервис)"), this);
+    m_portCheck->setObjectName(QStringLiteral("WizardPortCheck"));
+    m_portSpin = new QSpinBox(this);
+    m_portSpin->setObjectName(QStringLiteral("WizardPort"));
+    m_portSpin->setRange(1, 65535);
+    m_portSpin->setValue(freePortSuggestion());
+    m_portSpin->setMinimumWidth(90);
+    m_portSpin->setEnabled(false);
+    connect(m_portCheck, &QCheckBox::toggled, m_portSpin, &QWidget::setEnabled);
+
+    auto *portRow = new QWidget(this);
+    auto *portLayout = new QHBoxLayout(portRow);
+    portLayout->setContentsMargins(0, 0, 0, 0);
+    portLayout->setSpacing(8);
+    portLayout->addWidget(m_portCheck);
+    portLayout->addWidget(m_portSpin);
+    portLayout->addStretch();
+
+    m_startCheck = new QCheckBox(tr("Запустить после добавления"), this);
+    m_startCheck->setObjectName(QStringLiteral("WizardStart"));
+    m_startCheck->setChecked(true);
+
+    m_advancedGroup = new QGroupBox(tr("Дополнительно"), this);
+    m_advancedGroup->setObjectName(QStringLiteral("WizardAdvanced"));
+    m_advancedGroup->setCheckable(true);
+    m_advancedGroup->setChecked(false);
+
+    auto *advancedForm = new QFormLayout(m_advancedGroup);
+    advancedForm->setContentsMargins(12, 12, 12, 12);
+    advancedForm->setVerticalSpacing(8);
+
+    m_workingDirEdit = new QLineEdit(m_advancedGroup);
+    m_workingDirEdit->setObjectName(QStringLiteral("WizardWorkingDir"));
+    m_workingDirEdit->setPlaceholderText(tr("Папка программы"));
+    auto *workDirectoriesButton = new QPushButton(tr("Обзор…"), m_advancedGroup);
+    connect(workDirectoriesButton, &QPushButton::clicked, this, &HostWizardDialog::browseWorkingDirectory);
+
+    m_argsEdit = new QLineEdit(m_advancedGroup);
+    m_argsEdit->setObjectName(QStringLiteral("WizardArgs"));
+    m_argsEdit->setPlaceholderText(tr("Например: --port 8080"));
+
+    m_envEdit = new QPlainTextEdit(m_advancedGroup);
+    m_envEdit->setObjectName(QStringLiteral("WizardEnv"));
+    m_envEdit->setPlaceholderText(tr("KEY=VALUE — по одной переменной на строку"));
+    m_envEdit->setFixedHeight(72);
+
+    advancedForm->addRow(tr("Рабочая папка:"),
+                         makeRow(m_workingDirEdit, workDirectoriesButton, m_advancedGroup));
+    advancedForm->addRow(tr("Аргументы запуска:"), m_argsEdit);
+    advancedForm->addRow(tr("Переменные окружения:"), m_envEdit);
+
+    auto *hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."), this);
+    hint->setObjectName(QStringLiteral("HintText"));
+    hint->setWordWrap(true);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(14);
+    form->setVerticalSpacing(10);
+    form->addRow(tr("Имя хоста:"), m_nameEdit);
+    form->addRow(tr("Программа:"), makeRow(m_programEdit, programBrowse, this));
+    form->addRow(tr("Порт:"), portRow);
+    form->addRow(m_startCheck);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Создать"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+    connect(buttons, &QDialogButtonBox::accepted, this, &HostWizardDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &HostWizardDialog::reject);
+
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(12);
+    layout->addLayout(form);
+    layout->addWidget(hint);
+    layout->addWidget(m_advancedGroup);
+    layout->addWidget(buttons);
+}
+
+void HostWizardDialog::browseProgram()
+{
+    QString startDir = QDir::homePath();
+    const QString current = m_programEdit->text().trimmed();
+    if (!current.isEmpty()) {
+        const QFileInfo info(current);
+        if (info.absoluteDir().exists())
+            startDir = info.absolutePath();
+    }
+
+#ifdef Q_OS_WIN
+    const QString filter = tr("Программы (*.exe);;Все файлы (*)");
+#else
+    const QString filter = tr("Все файлы (*)");
+#endif
+    const QString path = QFileDialog::getOpenFileName(this, tr("Выберите программу"),
+                                                      startDir, filter);
+    if (!path.isEmpty())
+        m_programEdit->setText(QDir::toNativeSeparators(path));
+}
+
+void HostWizardDialog::browseWorkingDirectory()
+{
+    QString startDir = QDir::homePath();
+    const QString current = m_workingDirEdit->text().trimmed();
+    if (!current.isEmpty()) {
+        const QFileInfo info(current);
+        if (info.absoluteDir().exists())
+            startDir = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+    } else if (!m_programEdit->text().trimmed().isEmpty()) {
+        startDir = QFileInfo(m_programEdit->text().trimmed()).absolutePath();
+    }
+
+    const QString path = QFileDialog::getExistingDirectory(this, tr("Выберите рабочую папку"),
+                                                           startDir);
+    if (!path.isEmpty())
+        m_workingDirEdit->setText(QDir::toNativeSeparators(path));
+}
+
+void HostWizardDialog::onProgramChanged()
+{
+    const QString path = m_programEdit->text().trimmed();
+    if (path.isEmpty())
+        return;
+
+    const QFileInfo info(path);
+    const QString baseName = info.completeBaseName();
+    if (!baseName.isEmpty()
+        && (m_nameEdit->text().trimmed().isEmpty() || m_nameEdit->text() == m_autoName)) {
+        m_autoName = baseName;
+        m_nameEdit->setText(baseName);
+    }
+}
+
+bool HostWizardDialog::buildConfig(QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    if (error)
+        error->clear();
+
+    const QString name = m_nameEdit->text().trimmed();
+    if (name.isEmpty())
+        return fail(tr("Укажите имя хоста"));
+
+    const QString programText = m_programEdit->text().trimmed();
+    if (programText.isEmpty())
+        return fail(tr("Укажите программу"));
+
+    const QString program = QDir::cleanPath(QFileInfo(programText).absoluteFilePath());
+    if (!QFileInfo(program).isFile())
+        return fail(tr("Программа не найдена: %1").arg(program));
+
+    HostConfig config;
+    config.folderPath = QFileInfo(program).absolutePath();
+    config.name = name;
+    // The program sits in the host folder, so store only its file name.
+    config.command = QFileInfo(program).fileName();
+    config.workingDirectory = QStringLiteral(".");
+
+    if (m_advancedGroup->isChecked()) {
+        const QString workingDir = m_workingDirEdit->text().trimmed();
+        if (!workingDir.isEmpty())
+            config.workingDirectory = QDir::fromNativeSeparators(workingDir);
+        if (!QDir(config.resolvedWorkingDirectory()).exists())
+            return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
+
+        config.args = QProcess::splitCommand(m_argsEdit->text());
+
+        const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
+        for (const QString &rawLine : lines) {
+            const QString line = rawLine.trimmed();
+            if (line.isEmpty())
+                continue;
+            const qsizetype equals = line.indexOf(QLatin1Char('='));
+            if (equals <= 0)
+                return fail(tr("Неверная строка окружения: «%1». Ожидается KEY=VALUE").arg(line));
+            const QString key = line.left(equals).trimmed();
+            if (key.isEmpty())
+                return fail(tr("Пустое имя переменной окружения в строке: «%1»").arg(line));
+            config.env.insert(key, line.mid(equals + 1));
+        }
+    }
+
+    if (m_portCheck->isChecked())
+        config.port = m_portSpin->value();
+
+    m_config = config;
+    return true;
+}
+
+void HostWizardDialog::accept()
+{
+    QString error;
+    if (!buildConfig(&error)) {
+        QMessageBox::warning(this, tr("Проверьте данные"), error);
+        return;
+    }
+
+    m_openExisting = false;
+    m_startAfterAdd = m_startCheck->isChecked();
+
+    if (QFileInfo::exists(m_config.filePath())) {
+        QMessageBox box(QMessageBox::Question, tr("Существующий хост"),
+                        tr("В папке программы уже есть host.json. Добавить существующий хост в список?"),
+                        QMessageBox::NoButton, this);
+        QPushButton *addButton = box.addButton(tr("Добавить существующий"), QMessageBox::AcceptRole);
+        box.addButton(tr("Отмена"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() != addButton)
+            return;
+        m_openExisting = true;
+    }
+
+    QDialog::accept();
+}
