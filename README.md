@@ -4,6 +4,8 @@
 
 Проект — часть учебной работы над VoidCRM. Договорённости и план — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+Готовые сборки для Windows — в [Releases](https://github.com/Wrnsk/VoidHost/releases).
+
 ## Состояние
 
 Сейчас готово:
