@@ -5,6 +5,8 @@
         <file>themes/dark.json</file>
         <file>themes/light.json</file>
         <file>themes/pure_void.json</file>
+        <file alias="examples/demo-server/demo_server.py">../examples/demo-server/demo_server.py</file>
+        <file alias="examples/demo-server/host.json">../examples/demo-server/host.json</file>
+        <file alias="examples/demo-server/README.md">../examples/demo-server/README.md</file>
     </qresource>
 </RCC>
-

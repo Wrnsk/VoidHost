@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 
+#include "core/firstrun.h"
 #include "core/settingsmanager.h"
 #include "core/thememanager.h"
 
@@ -36,6 +37,8 @@ int main(int argc, char *argv[])
     qInfo().noquote() << "Settings file:" << settings.filePath();
     qInfo().noquote() << "User themes dir:" << ThemeManager::userThemesDir();
 
+    FirstRun::installDemoExample();
+
     MainWindow window;
     window.show();
 
@@ -43,4 +46,3 @@ int main(int argc, char *argv[])
     settings.sync();
     return exitCode;
 }
-

@@ -36,6 +36,8 @@ qt_add_executable(VoidHost
     src/core/hostprocess.h
     src/core/hostmanager.cpp
     src/core/hostmanager.h
+    src/core/firstrun.cpp
+    src/core/firstrun.h
     resources/app.qrc
 )
 

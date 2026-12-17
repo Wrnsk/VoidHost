@@ -16,6 +16,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -45,6 +46,16 @@ int freePortSuggestion()
     return 8080;
 }
 
+QString findExecutable(const QStringList &names)
+{
+    for (const QString &name : names) {
+        const QString path = QStandardPaths::findExecutable(name);
+        if (!path.isEmpty())
+            return QDir::cleanPath(path);
+    }
+    return {};
+}
+
 } // namespace
 
 HostWizardDialog::HostWizardDialog(QWidget *parent)
@@ -59,7 +70,8 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
 
     m_programEdit = new QLineEdit(this);
     m_programEdit->setObjectName(QStringLiteral("WizardProgram"));
-    m_programEdit->setPlaceholderText(tr("Путь к программе (.exe)"));
+    m_programEdit->setPlaceholderText(tr("Путь к программе или скрипту"));
+    m_programEdit->setToolTip(tr("Поддерживаются .exe, .py, .bat, .cmd и .ps1"));
     auto *programBrowse = new QPushButton(tr("Обзор…"), this);
     programBrowse->setAutoDefault(false);
     programBrowse->setDefault(false);
@@ -165,11 +177,11 @@ void HostWizardDialog::browseProgram()
     }
 
 #ifdef Q_OS_WIN
-    const QString filter = tr("Программы (*.exe);;Все файлы (*)");
+    const QString filter = tr("Программы и скрипты (*.exe *.com *.py *.bat *.cmd *.ps1);;Все файлы (*)");
 #else
     const QString filter = tr("Все файлы (*)");
 #endif
-    const QString path = QFileDialog::getOpenFileName(this, tr("Выберите программу"),
+    const QString path = QFileDialog::getOpenFileName(this, tr("Выберите программу или скрипт"),
                                                       startDir, filter);
     if (!path.isEmpty())
         m_programEdit->setText(QDir::toNativeSeparators(path));
@@ -233,9 +245,34 @@ bool HostWizardDialog::buildConfig(QString *error)
     HostConfig config;
     config.folderPath = QFileInfo(program).absolutePath();
     config.name = name;
-    // The program sits in the host folder, so store only its file name.
-    config.command = QFileInfo(program).fileName();
     config.workingDirectory = QStringLiteral(".");
+
+    const QFileInfo programInfo(program);
+    const QString suffix = programInfo.suffix().toLower();
+    if (suffix == QLatin1String("py")) {
+        const QString python = findExecutable({QStringLiteral("python"),
+                                                QStringLiteral("python3"),
+                                                QStringLiteral("py")});
+        if (python.isEmpty())
+            return fail(tr("Для запуска .py нужен Python в PATH. Установите Python или выберите .exe."));
+        config.command = python;
+        config.args = {programInfo.fileName()};
+    } else if (suffix == QLatin1String("ps1")) {
+        const QString powershell = findExecutable({QStringLiteral("powershell.exe"),
+                                                    QStringLiteral("pwsh.exe")});
+        if (powershell.isEmpty())
+            return fail(tr("Не найден PowerShell для запуска .ps1-скрипта."));
+        config.command = powershell;
+        config.args = {QStringLiteral("-NoProfile"), QStringLiteral("-ExecutionPolicy"),
+                       QStringLiteral("Bypass"), QStringLiteral("-File"), programInfo.fileName()};
+    } else if (suffix == QLatin1String("bat") || suffix == QLatin1String("cmd")) {
+        const QString commandPrompt = findExecutable({QStringLiteral("cmd.exe")});
+        config.command = commandPrompt.isEmpty() ? QStringLiteral("cmd.exe") : commandPrompt;
+        config.args = {QStringLiteral("/d"), QStringLiteral("/c"), programInfo.fileName()};
+    } else {
+        // The program sits in the host folder, so store only its file name.
+        config.command = programInfo.fileName();
+    }
 
     if (m_advancedGroup->isChecked()) {
         const QString workingDir = m_workingDirEdit->text().trimmed();
@@ -244,7 +281,7 @@ bool HostWizardDialog::buildConfig(QString *error)
         if (!QDir(config.resolvedWorkingDirectory()).exists())
             return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
 
-        config.args = QProcess::splitCommand(m_argsEdit->text());
+        config.args += QProcess::splitCommand(m_argsEdit->text());
 
         const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
         for (const QString &rawLine : lines) {
