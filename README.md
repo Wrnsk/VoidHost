@@ -2,7 +2,7 @@
 
 Локальный хостинг сервисов для экосистемы Void. VoidHost — отдельное приложение, которое запускает, останавливает и показывает состояние локальных сервисов (в первую очередь backend VoidCRM), чтобы не делать это вручную из консоли.
 
-Проект — часть учебной работы над VoidCRM. Договорённости и план — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Архитектура и планы развития — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), инструкция пользователя — в [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 Готовые сборки для Windows — в [Releases](https://github.com/Wrnsk/VoidHost/releases).
 
@@ -45,11 +45,21 @@ cmake --build build
 .\build\VoidHost.exe
 ```
 
+### Почему `build/VoidHost.exe` не запускается вне Qt Creator
+
+Это обычная сборка, а не готовый дистрибутив: ей нужны DLL Qt и компилятора. Qt Creator добавляет их в `PATH`, поэтому в нём всё работает. Для запуска вне Qt Creator либо скачайте готовую сборку из [Releases](https://github.com/Wrnsk/VoidHost/releases), либо разложите зависимости рядом с exe:
+
+```powershell
+& "D:\Qt\Qt\6.12.0\mingw_64\bin\windeployqt.exe" --release --compiler-runtime build-release\VoidHost.exe
+```
+
+Готовая сборка из Releases самодостаточна: Qt и runtime-библиотеки уже внутри, устанавливать Qt пользователю не нужно.
+
 ## Структура
 
 - `src/main.cpp` — точка входа, применение темы, чтение настроек.
 - `src/mainwindow.*` — главное окно.
-- `src/settingsdialog.*` — диалог настроек (тема, поведение трея).
+- `src/settingsdialog.*` — диалог настроек (тема, логи, поведение трея).
 - `src/hostwizard.*` — мастер «Новый хост».
 - `src/appicon.*` — иконка-заглушка, рисуется в цветах текущей темы.
 - `src/core/settingsmanager.*` — обёртка над `QSettings` (INI).
@@ -61,6 +71,8 @@ cmake --build build
 - `resources/themes/*.json` — встроенные темы: Crimson Void, Dark, Light, Pure Void.
 - `resources/styles/app.qss` — шаблон стилей с токенами `${...}`.
 - `docs/ARCHITECTURE.md` — архитектурные решения и этапы.
+- `docs/USER_GUIDE.md` — инструкция пользователя.
+- `examples/demo-server/` — демо-сервис для проверки VHost без собственного приложения.
 
 ## Как добавить хост
 
@@ -91,4 +103,5 @@ cmake --build build
 - Пользовательские темы: `<AppConfigLocation>/themes/<id>.json`. Файл с тем же `<id>`, что и встроенная, перекрывает её.
 - Чтобы добавить тему, скопируйте любой JSON из `resources/themes/` в пользовательскую папку и поменяйте цвета/имя.
 - В «Настройки → Оформление…» можно включить или отключить значок в трее и сворачивание окна в трей при закрытии.
+- Панель логов по умолчанию скрыта. Показать её можно через «Вид → Показывать логи» (Ctrl+L) или в настройках.
 - Меню значка в трее: «Открыть VoidHost», «Хосты» (запуск/остановка каждого хоста), «Выход». Двойной клик по значку возвращает окно.

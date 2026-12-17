@@ -16,7 +16,10 @@ public:
     void accept() override;
 
 private:
+    void saveSettings();
+
     QComboBox *m_themeCombo = nullptr;
+    QCheckBox *m_showLogsCheck = nullptr;
     QCheckBox *m_showTrayCheck = nullptr;
     QCheckBox *m_closeToTrayCheck = nullptr;
 };

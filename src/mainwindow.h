@@ -5,8 +5,10 @@
 
 #include <QMainWindow>
 
+class QAction;
 class QColor;
 class QCloseEvent;
+class QFrame;
 class QIcon;
 class QLabel;
 class QListWidget;
@@ -62,6 +64,7 @@ private:
     void updateTrayVisibility();
     void updateWindowIcon();
     void updateTrayTooltip();
+    void applyLogsVisibility();
     QIcon dotIcon(const QColor &color) const;
     QColor stateColor(HostProcess::State state) const;
 
@@ -86,6 +89,8 @@ private:
     QPushButton *m_removeButton = nullptr;
     QPushButton *m_openFolderButton = nullptr;
     QPlainTextEdit *m_logConsole = nullptr;
+    QFrame *m_logPanel = nullptr;
+    QAction *m_showLogsAction = nullptr;
     QSplitter *m_mainSplitter = nullptr;
     QSplitter *m_rightSplitter = nullptr;
     QSystemTrayIcon *m_trayIcon = nullptr;

@@ -122,7 +122,7 @@ bool HostRegistry::save(QString *error) const
     QSaveFile file(m_filePath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (error)
-            *error = QStringLiteral("Cannot open %1 for writing: %2").arg(m_filePath, file.errorString());
+            *error = QStringLiteral("Не удалось открыть %1 для записи: %2").arg(m_filePath, file.errorString());
         return false;
     }
 
@@ -130,12 +130,12 @@ bool HostRegistry::save(QString *error) const
     if (file.write(data) != data.size()) {
         file.cancelWriting();
         if (error)
-            *error = QStringLiteral("Cannot write %1").arg(m_filePath);
+            *error = QStringLiteral("Не удалось записать %1").arg(m_filePath);
         return false;
     }
     if (!file.commit()) {
         if (error)
-            *error = QStringLiteral("Cannot save %1: %2").arg(m_filePath, file.errorString());
+            *error = QStringLiteral("Не удалось сохранить %1: %2").arg(m_filePath, file.errorString());
         return false;
     }
     return true;
@@ -149,14 +149,14 @@ bool HostRegistry::addFolder(const QString &folderPath, QString *error)
     const QString folder = normalizeFolder(folderPath);
     if (folder.isEmpty()) {
         if (error)
-            *error = QStringLiteral("Host folder is empty");
+            *error = QStringLiteral("Не указана папка хоста");
         return false;
     }
 
     for (const QString &existing : std::as_const(m_folders)) {
         if (sameFolder(existing, folder)) {
             if (error)
-                *error = QStringLiteral("This host folder is already registered");
+                *error = QStringLiteral("Эта папка хоста уже добавлена в список");
             return false;
         }
     }
@@ -187,7 +187,7 @@ bool HostRegistry::removeFolder(const QString &folderPath, QString *error)
 
     if (index < 0) {
         if (error)
-            *error = QStringLiteral("This host folder is not registered");
+            *error = QStringLiteral("Эта папка хоста не найдена в списке");
         return false;
     }
 
@@ -200,4 +200,3 @@ bool HostRegistry::removeFolder(const QString &folderPath, QString *error)
     emit changed();
     return true;
 }
-

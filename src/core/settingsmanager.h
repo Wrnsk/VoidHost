@@ -36,6 +36,7 @@ private:
 
 namespace SettingsKeys {
 inline constexpr auto ThemeName = "appearance/theme";
+inline constexpr auto ShowLogs = "ui/showLogs";
 inline constexpr auto TrayShowIcon = "tray/showIcon";
 inline constexpr auto TrayCloseToTray = "tray/closeToTray";
 }

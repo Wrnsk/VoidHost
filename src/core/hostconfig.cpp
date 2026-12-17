@@ -68,7 +68,7 @@ bool HostConfig::loadFromFolder(const QString &folderPath, HostConfig *out, QStr
     if (error)
         error->clear();
     if (folderPath.trimmed().isEmpty())
-        return setError(error, QStringLiteral("Host folder is empty"));
+        return setError(error, QStringLiteral("Не указана папка хоста"));
 
     const QString folder = QDir::cleanPath(QDir(folderPath).absolutePath());
     return loadFromFile(QDir(folder).filePath(QStringLiteral("host.json")), out, error);
@@ -79,23 +79,23 @@ bool HostConfig::loadFromFile(const QString &filePath, HostConfig *out, QString 
     if (error)
         error->clear();
     if (!out)
-        return setError(error, QStringLiteral("Output config is null"));
+        return setError(error, QStringLiteral("Внутренняя ошибка: конфигурация не задана"));
 
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly))
-        return setError(error, QStringLiteral("Cannot open %1: %2").arg(filePath, file.errorString()));
+        return setError(error, QStringLiteral("Не удалось открыть %1: %2").arg(filePath, file.errorString()));
 
     QJsonParseError parseError{};
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject())
-        return setError(error, QStringLiteral("Invalid JSON in %1: %2").arg(filePath, parseError.errorString()));
+        return setError(error, QStringLiteral("Некорректный JSON в %1: %2").arg(filePath, parseError.errorString()));
 
     const QJsonObject root = document.object();
 
     const QJsonValue schemaValue = root.value(QStringLiteral("schemaVersion"));
     if (!schemaValue.isUndefined()
         && (!schemaValue.isDouble() || schemaValue.toDouble() != 1.0))
-        return setError(error, QStringLiteral("Unsupported schemaVersion in %1").arg(filePath));
+        return setError(error, QStringLiteral("Неподдерживаемая версия schemaVersion в %1").arg(filePath));
 
     HostConfig config;
     config.folderPath = QFileInfo(filePath).absolutePath();
@@ -108,17 +108,17 @@ bool HostConfig::loadFromFile(const QString &filePath, HostConfig *out, QString 
 
     const QJsonValue commandValue = root.value(QStringLiteral("command"));
     if (!commandValue.isString() || commandValue.toString().trimmed().isEmpty())
-        return setError(error, QStringLiteral("Field 'command' is required and must be a non-empty string"));
+        return setError(error, QStringLiteral("Поле «command» обязательно и должно быть непустой строкой"));
     config.command = commandValue.toString().trimmed();
 
     const QJsonValue argsValue = root.value(QStringLiteral("args"));
     if (!argsValue.isUndefined()) {
         if (!argsValue.isArray())
-            return setError(error, QStringLiteral("Field 'args' must be an array of strings"));
+            return setError(error, QStringLiteral("Поле «args» должно быть массивом строк"));
         const QJsonArray argsArray = argsValue.toArray();
         for (const QJsonValue &value : argsArray) {
             if (!value.isString())
-                return setError(error, QStringLiteral("Field 'args' must contain only strings"));
+                return setError(error, QStringLiteral("Поле «args» должно содержать только строки"));
             config.args.append(value.toString());
         }
     }
@@ -126,21 +126,21 @@ bool HostConfig::loadFromFile(const QString &filePath, HostConfig *out, QString 
     const QJsonValue workDirValue = root.value(QStringLiteral("workingDirectory"));
     if (!workDirValue.isUndefined()) {
         if (!workDirValue.isString())
-            return setError(error, QStringLiteral("Field 'workingDirectory' must be a string"));
+            return setError(error, QStringLiteral("Поле «workingDirectory» должно быть строкой"));
         config.workingDirectory = workDirValue.toString();
     }
     if (!QFileInfo(config.resolvedWorkingDirectory()).isDir())
-        return setError(error, QStringLiteral("Working directory does not exist or is not a directory: %1")
+        return setError(error, QStringLiteral("Рабочая папка не существует или не является папкой: %1")
                             .arg(config.resolvedWorkingDirectory()));
 
     const QJsonValue envValue = root.value(QStringLiteral("env"));
     if (!envValue.isUndefined()) {
         if (!envValue.isObject())
-            return setError(error, QStringLiteral("Field 'env' must be an object with string values"));
+            return setError(error, QStringLiteral("Поле «env» должно быть объектом со строковыми значениями"));
         const QJsonObject envObject = envValue.toObject();
         for (auto it = envObject.constBegin(); it != envObject.constEnd(); ++it) {
             if (!it.value().isString())
-                return setError(error, QStringLiteral("Value of env '%1' must be a string").arg(it.key()));
+                return setError(error, QStringLiteral("Значение переменной окружения «%1» должно быть строкой").arg(it.key()));
             config.env.insert(it.key(), it.value().toString());
         }
     }
@@ -148,18 +148,18 @@ bool HostConfig::loadFromFile(const QString &filePath, HostConfig *out, QString 
     const QJsonValue portValue = root.value(QStringLiteral("port"));
     if (!portValue.isUndefined() && !portValue.isNull()) {
         if (!portValue.isDouble())
-            return setError(error, QStringLiteral("Field 'port' must be a number or null"));
+            return setError(error, QStringLiteral("Поле «port» должно быть числом или null"));
         const double number = portValue.toDouble();
         if (!std::isfinite(number) || std::trunc(number) != number
             || number < 1.0 || number > 65535.0)
-            return setError(error, QStringLiteral("Field 'port' must be an integer between 1 and 65535"));
+            return setError(error, QStringLiteral("Поле «port» должно быть целым числом от 1 до 65535"));
         config.port = static_cast<int>(number);
     }
 
     const QJsonValue autoStartValue = root.value(QStringLiteral("autoStart"));
     if (!autoStartValue.isUndefined()) {
         if (!autoStartValue.isBool())
-            return setError(error, QStringLiteral("Field 'autoStart' must be a boolean"));
+            return setError(error, QStringLiteral("Поле «autoStart» должно быть логическим значением (true/false)"));
         config.autoStart = autoStartValue.toBool();
     }
 
@@ -172,9 +172,9 @@ bool HostConfig::save(QString *error) const
     if (error)
         error->clear();
     if (folderPath.trimmed().isEmpty())
-        return setError(error, QStringLiteral("Host folder is not set"));
+        return setError(error, QStringLiteral("Не указана папка хоста"));
     if (command.trimmed().isEmpty())
-        return setError(error, QStringLiteral("Command is empty"));
+        return setError(error, QStringLiteral("Не задана команда запуска"));
 
     QJsonObject root;
     root.insert(QStringLiteral("schemaVersion"), 1);
@@ -202,15 +202,14 @@ bool HostConfig::save(QString *error) const
     const QString targetPath = filePath();
     QSaveFile file(targetPath);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
-        return setError(error, QStringLiteral("Cannot open %1 for writing: %2").arg(targetPath, file.errorString()));
+        return setError(error, QStringLiteral("Не удалось открыть %1 для записи: %2").arg(targetPath, file.errorString()));
 
     const QByteArray data = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (file.write(data) != data.size()) {
         file.cancelWriting();
-        return setError(error, QStringLiteral("Cannot write %1").arg(targetPath));
+        return setError(error, QStringLiteral("Не удалось записать %1").arg(targetPath));
     }
     if (!file.commit())
-        return setError(error, QStringLiteral("Cannot save %1: %2").arg(targetPath, file.errorString()));
+        return setError(error, QStringLiteral("Не удалось сохранить %1: %2").arg(targetPath, file.errorString()));
     return true;
 }
-

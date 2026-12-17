@@ -103,10 +103,13 @@ MainWindow::MainWindow(QWidget *parent)
             this, [this](const QString &key, const QVariant &) {
                 if (key == SettingsKeys::TrayShowIcon || key == SettingsKeys::TrayCloseToTray)
                     onTraySettingsChanged();
+                else if (key == SettingsKeys::ShowLogs)
+                    applyLogsVisibility();
             });
 
     updateWindowIcon();
     createTrayIcon();
+    applyLogsVisibility();
     onHostsChanged();
 }
 
@@ -139,7 +142,7 @@ void MainWindow::createCentralContent()
     rootLayout->addWidget(header);
 
     m_mainSplitter = new QSplitter(Qt::Horizontal, central);
-    m_mainSplitter->setHandleWidth(4);
+    m_mainSplitter->setHandleWidth(3);
     m_mainSplitter->setChildrenCollapsible(false);
 
     // ---- Left sidebar: host list ----
@@ -179,7 +182,7 @@ void MainWindow::createCentralContent()
 
     // ---- Right side: details + logs ----
     m_rightSplitter = new QSplitter(Qt::Vertical, m_mainSplitter);
-    m_rightSplitter->setHandleWidth(4);
+    m_rightSplitter->setHandleWidth(3);
     m_rightSplitter->setChildrenCollapsible(false);
 
     m_detailStack = new QStackedWidget(m_rightSplitter);
@@ -287,17 +290,17 @@ void MainWindow::createCentralContent()
 
     m_detailStack->addWidget(detailPage);
 
-    auto *logPanel = new QFrame(m_rightSplitter);
-    logPanel->setObjectName(QStringLiteral("LogPanel"));
+    m_logPanel = new QFrame(m_rightSplitter);
+    m_logPanel->setObjectName(QStringLiteral("LogPanel"));
 
-    auto *logLayout = new QVBoxLayout(logPanel);
+    auto *logLayout = new QVBoxLayout(m_logPanel);
     logLayout->setContentsMargins(16, 10, 16, 12);
     logLayout->setSpacing(6);
 
-    auto *logLabel = new QLabel(tr("Логи"), logPanel);
+    auto *logLabel = new QLabel(tr("Логи"), m_logPanel);
     logLabel->setObjectName(QStringLiteral("SectionLabel"));
 
-    m_logConsole = new QPlainTextEdit(logPanel);
+    m_logConsole = new QPlainTextEdit(m_logPanel);
     m_logConsole->setObjectName(QStringLiteral("LogConsole"));
     m_logConsole->setReadOnly(true);
     m_logConsole->setMaximumBlockCount(5000);
@@ -309,7 +312,7 @@ void MainWindow::createCentralContent()
     logLayout->addWidget(m_logConsole, 1);
 
     m_rightSplitter->addWidget(m_detailStack);
-    m_rightSplitter->addWidget(logPanel);
+    m_rightSplitter->addWidget(m_logPanel);
     m_rightSplitter->setStretchFactor(0, 2);
     m_rightSplitter->setStretchFactor(1, 1);
     m_rightSplitter->setSizes({520, 240});
@@ -341,6 +344,14 @@ void MainWindow::createMenus()
     quitAction->setShortcut(QKeySequence::Quit);
     quitAction->setMenuRole(QAction::QuitRole);
     connect(quitAction, &QAction::triggered, this, &MainWindow::quitApplication);
+
+    QMenu *viewMenu = menuBar()->addMenu(tr("Вид"));
+    m_showLogsAction = viewMenu->addAction(tr("Показывать логи"));
+    m_showLogsAction->setCheckable(true);
+    m_showLogsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+L")));
+    connect(m_showLogsAction, &QAction::triggered, this, [](bool checked) {
+        SettingsManager::instance().setValue(SettingsKeys::ShowLogs, checked);
+    });
 
     QMenu *settingsMenu = menuBar()->addMenu(tr("Настройки"));
     QAction *appearanceAction = settingsMenu->addAction(tr("Оформление…"));
@@ -863,4 +874,36 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
 
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::applyLogsVisibility()
+{
+    const bool show = SettingsManager::instance().boolValue(SettingsKeys::ShowLogs, false);
+
+    if (m_showLogsAction) {
+        const QSignalBlocker blocker(m_showLogsAction);
+        m_showLogsAction->setChecked(show);
+    }
+
+    if (!m_logPanel)
+        return;
+
+    if (!show) {
+        m_logPanel->hide();
+        return;
+    }
+
+    if (!m_logPanel->isHidden())
+        return;
+
+    m_logPanel->show();
+
+    if (m_rightSplitter) {
+        const QList<int> sizes = m_rightSplitter->sizes();
+        if (sizes.size() == 2 && sizes.at(1) < 120) {
+            const int total = sizes.at(0) + sizes.at(1);
+            if (total > 0)
+                m_rightSplitter->setSizes({total * 2 / 3, total / 3});
+        }
+    }
 }

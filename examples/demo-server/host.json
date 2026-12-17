@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "name": "Demo Server",
+  "command": "python",
+  "args": ["demo_server.py"],
+  "workingDirectory": ".",
+  "port": 8765,
+  "autoStart": false,
+  "env": {
+    "PYTHONUNBUFFERED": "1"
+  }
+}

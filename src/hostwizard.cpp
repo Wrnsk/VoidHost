@@ -9,13 +9,13 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHostAddress>
+#include <QIntValidator>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QTcpServer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -55,31 +55,34 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
 
     m_nameEdit = new QLineEdit(this);
     m_nameEdit->setObjectName(QStringLiteral("WizardName"));
-    m_nameEdit->setPlaceholderText(tr("Например, VoidCRM"));
+    m_nameEdit->setPlaceholderText(tr("Например, Мой сервис"));
 
     m_programEdit = new QLineEdit(this);
     m_programEdit->setObjectName(QStringLiteral("WizardProgram"));
     m_programEdit->setPlaceholderText(tr("Путь к программе (.exe)"));
     auto *programBrowse = new QPushButton(tr("Обзор…"), this);
+    programBrowse->setAutoDefault(false);
+    programBrowse->setDefault(false);
     connect(programBrowse, &QPushButton::clicked, this, &HostWizardDialog::browseProgram);
     connect(m_programEdit, &QLineEdit::textChanged, this, &HostWizardDialog::onProgramChanged);
 
     m_portCheck = new QCheckBox(tr("Программа открывает порт (веб-сервис)"), this);
     m_portCheck->setObjectName(QStringLiteral("WizardPortCheck"));
-    m_portSpin = new QSpinBox(this);
-    m_portSpin->setObjectName(QStringLiteral("WizardPort"));
-    m_portSpin->setRange(1, 65535);
-    m_portSpin->setValue(freePortSuggestion());
-    m_portSpin->setMinimumWidth(90);
-    m_portSpin->setEnabled(false);
-    connect(m_portCheck, &QCheckBox::toggled, m_portSpin, &QWidget::setEnabled);
+    m_portEdit = new QLineEdit(this);
+    m_portEdit->setObjectName(QStringLiteral("WizardPort"));
+    m_portEdit->setValidator(new QIntValidator(1, 65535, m_portEdit));
+    m_portEdit->setText(QString::number(freePortSuggestion()));
+    m_portEdit->setMinimumWidth(90);
+    m_portEdit->setAlignment(Qt::AlignRight);
+    m_portEdit->setEnabled(false);
+    connect(m_portCheck, &QCheckBox::toggled, m_portEdit, &QWidget::setEnabled);
 
     auto *portRow = new QWidget(this);
     auto *portLayout = new QHBoxLayout(portRow);
     portLayout->setContentsMargins(0, 0, 0, 0);
     portLayout->setSpacing(8);
     portLayout->addWidget(m_portCheck);
-    portLayout->addWidget(m_portSpin);
+    portLayout->addWidget(m_portEdit);
     portLayout->addStretch();
 
     m_startCheck = new QCheckBox(tr("Запустить после добавления"), this);
@@ -99,6 +102,8 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     m_workingDirEdit->setObjectName(QStringLiteral("WizardWorkingDir"));
     m_workingDirEdit->setPlaceholderText(tr("Папка программы"));
     auto *workDirectoriesButton = new QPushButton(tr("Обзор…"), m_advancedGroup);
+    workDirectoriesButton->setAutoDefault(false);
+    workDirectoriesButton->setDefault(false);
     connect(workDirectoriesButton, &QPushButton::clicked, this, &HostWizardDialog::browseWorkingDirectory);
 
     m_argsEdit = new QLineEdit(m_advancedGroup);
@@ -128,7 +133,10 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     form->addRow(m_startCheck);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("Создать"));
+    QPushButton *createButton = buttons->button(QDialogButtonBox::Ok);
+    createButton->setText(tr("Создать"));
+    createButton->setObjectName(QStringLiteral("PrimaryButton"));
+    createButton->setDefault(true);
     buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
     connect(buttons, &QDialogButtonBox::accepted, this, &HostWizardDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &HostWizardDialog::reject);
@@ -249,8 +257,13 @@ bool HostWizardDialog::buildConfig(QString *error)
         }
     }
 
-    if (m_portCheck->isChecked())
-        config.port = m_portSpin->value();
+    if (m_portCheck->isChecked()) {
+        bool portOk = false;
+        const int port = m_portEdit->text().trimmed().toInt(&portOk);
+        if (!portOk || port < 1 || port > 65535)
+            return fail(tr("Укажите корректный порт (1–65535)"));
+        config.port = port;
+    }
 
     m_config = config;
     return true;

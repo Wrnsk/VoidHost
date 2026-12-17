@@ -9,8 +9,8 @@
         "surfaceHover": "#eaeef2",
         "input": "#ffffff",
         "border": "#d0d7de",
-        "text": "#24292f",
-        "textMuted": "#57606a",
+        "text": "#1f2328",
+        "textMuted": "#4b5563",
         "textDisabled": "#8c959f",
         "accent": "#cf222e",
         "accentHover": "#e5534b",
@@ -30,4 +30,3 @@
         "fontPt": 10
     }
 }
-

@@ -9,7 +9,6 @@ class QCheckBox;
 class QGroupBox;
 class QLineEdit;
 class QPlainTextEdit;
-class QSpinBox;
 
 class HostWizardDialog : public QDialog
 {
@@ -35,7 +34,7 @@ private:
     QLineEdit *m_nameEdit = nullptr;
     QLineEdit *m_programEdit = nullptr;
     QCheckBox *m_portCheck = nullptr;
-    QSpinBox *m_portSpin = nullptr;
+    QLineEdit *m_portEdit = nullptr;
     QCheckBox *m_startCheck = nullptr;
     QGroupBox *m_advancedGroup = nullptr;
     QLineEdit *m_workingDirEdit = nullptr;
@@ -49,4 +48,3 @@ private:
 };
 
 #endif // HOSTWIZARD_H
-

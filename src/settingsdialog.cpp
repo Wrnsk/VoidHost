@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QPushButton>
 #include <QSystemTrayIcon>
 #include <QVBoxLayout>
 
@@ -29,13 +30,18 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     if (index >= 0)
         m_themeCombo->setCurrentIndex(index);
 
+    SettingsManager &settings = SettingsManager::instance();
+
     auto *form = new QFormLayout;
     form->addRow(tr("Тема оформления:"), m_themeCombo);
+
+    m_showLogsCheck = new QCheckBox(tr("Показывать панель логов"), this);
+    m_showLogsCheck->setChecked(settings.boolValue(SettingsKeys::ShowLogs, false));
+    form->addRow(m_showLogsCheck);
 
     const bool trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
 
     m_showTrayCheck = new QCheckBox(tr("Показывать значок в трее"), this);
-    SettingsManager &settings = SettingsManager::instance();
     m_showTrayCheck->setChecked(trayAvailable
                                 && settings.boolValue(SettingsKeys::TrayShowIcon, true));
     m_showTrayCheck->setEnabled(trayAvailable);
@@ -50,9 +56,15 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     form->addRow(m_showTrayCheck);
     form->addRow(m_closeToTrayCheck);
 
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
+                                             | QDialogButtonBox::Apply, this);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("ОК"));
+    buttons->button(QDialogButtonBox::Apply)->setText(tr("Применить"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
+    connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked,
+            this, &SettingsDialog::saveSettings);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 20, 20, 20);
@@ -62,15 +74,21 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     layout->addWidget(buttons);
 }
 
-void SettingsDialog::accept()
+void SettingsDialog::saveSettings()
 {
     SettingsManager &settings = SettingsManager::instance();
     if (m_themeCombo->currentIndex() >= 0) {
         settings.setValue(SettingsKeys::ThemeName,
                           m_themeCombo->currentData().toString());
     }
+    settings.setValue(SettingsKeys::ShowLogs, m_showLogsCheck->isChecked());
     if (m_showTrayCheck->isEnabled())
         settings.setValue(SettingsKeys::TrayShowIcon, m_showTrayCheck->isChecked());
     settings.setValue(SettingsKeys::TrayCloseToTray, m_closeToTrayCheck->isChecked());
+}
+
+void SettingsDialog::accept()
+{
+    saveSettings();
     QDialog::accept();
 }

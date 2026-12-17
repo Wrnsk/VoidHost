@@ -20,9 +20,10 @@ QToolTip {
 QMenuBar {
     background-color: ${window};
     color: ${text};
+    padding: 4px 6px;
 }
 QMenuBar::item {
-    padding: 4px 10px;
+    padding: 6px 12px;
     background: transparent;
     border-radius: ${radiusSmall}px;
 }
@@ -36,12 +37,12 @@ QMenu {
     padding: 4px;
 }
 QMenu::item {
-    padding: 6px 28px 6px 12px;
+    padding: 4px 24px 4px 10px;
     border-radius: ${radiusSmall}px;
 }
 QMenu::item:selected {
-    background-color: ${accent};
-    color: ${accentText};
+    background-color: ${surfaceHover};
+    color: ${text};
 }
 QMenu::item:disabled {
     color: ${textDisabled};
@@ -363,6 +364,9 @@ QGroupBox::title {
 /* ---- Splitter ---- */
 QSplitter::handle {
     background-color: ${border};
+}
+QSplitter::handle:hover {
+    background-color: ${accent};
 }
 
 /* ---- Progress bar ---- */
