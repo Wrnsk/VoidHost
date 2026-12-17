@@ -30,6 +30,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -43,6 +44,15 @@
 #include <QWidget>
 
 namespace {
+
+QList<QKeySequence> withCyrillicFallback(const QKeySequence &primary, const QString &cyrillic)
+{
+    QList<QKeySequence> sequences{primary};
+    const QKeySequence fallback(cyrillic);
+    if (!fallback.isEmpty() && !sequences.contains(fallback))
+        sequences.append(fallback);
+    return sequences;
+}
 
 QString stateKey(HostProcess::State state)
 {
@@ -113,7 +123,15 @@ MainWindow::MainWindow(QWidget *parent)
     onHostsChanged();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow()
+{
+    if (m_hostManager) {
+        QObject::disconnect(m_hostManager, nullptr, this, nullptr);
+        m_hostManager->blockSignals(true);
+    }
+    SettingsManager::instance().disconnect(this);
+    ThemeManager::instance().disconnect(this);
+}
 
 void MainWindow::createCentralContent()
 {
@@ -142,7 +160,7 @@ void MainWindow::createCentralContent()
     rootLayout->addWidget(header);
 
     m_mainSplitter = new QSplitter(Qt::Horizontal, central);
-    m_mainSplitter->setHandleWidth(3);
+    m_mainSplitter->setHandleWidth(2);
     m_mainSplitter->setChildrenCollapsible(false);
 
     // ---- Left sidebar: host list ----
@@ -182,7 +200,7 @@ void MainWindow::createCentralContent()
 
     // ---- Right side: details + logs ----
     m_rightSplitter = new QSplitter(Qt::Vertical, m_mainSplitter);
-    m_rightSplitter->setHandleWidth(3);
+    m_rightSplitter->setHandleWidth(2);
     m_rightSplitter->setChildrenCollapsible(false);
 
     m_detailStack = new QStackedWidget(m_rightSplitter);
@@ -332,30 +350,39 @@ void MainWindow::createMenus()
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
 
     QAction *createHostAction = fileMenu->addAction(tr("Создать хост…"));
-    createHostAction->setShortcut(QKeySequence::New);
+    createHostAction->setShortcuts(withCyrillicFallback(QKeySequence(QKeySequence::New),
+                                                         QStringLiteral("Ctrl+т")));
     connect(createHostAction, &QAction::triggered, this, &MainWindow::createHost);
 
     QAction *addHostAction = fileMenu->addAction(tr("Добавить существующий…"));
-    addHostAction->setShortcut(QKeySequence::Open);
+    addHostAction->setShortcuts(withCyrillicFallback(QKeySequence(QKeySequence::Open),
+                                                      QStringLiteral("Ctrl+щ")));
     connect(addHostAction, &QAction::triggered, this, &MainWindow::addHost);
 
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(tr("Выход"));
-    quitAction->setShortcut(QKeySequence::Quit);
+    QList<QKeySequence> quitShortcuts = withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+Q")),
+                                                              QStringLiteral("Ctrl+й"));
+    const QKeySequence standardQuit(QKeySequence::Quit);
+    if (!standardQuit.isEmpty() && !quitShortcuts.contains(standardQuit))
+        quitShortcuts.append(standardQuit);
+    quitAction->setShortcuts(quitShortcuts);
     quitAction->setMenuRole(QAction::QuitRole);
     connect(quitAction, &QAction::triggered, this, &MainWindow::quitApplication);
 
     QMenu *viewMenu = menuBar()->addMenu(tr("Вид"));
     m_showLogsAction = viewMenu->addAction(tr("Показывать логи"));
     m_showLogsAction->setCheckable(true);
-    m_showLogsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+L")));
+    m_showLogsAction->setShortcuts(withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+L")),
+                                                         QStringLiteral("Ctrl+д")));
     connect(m_showLogsAction, &QAction::triggered, this, [](bool checked) {
         SettingsManager::instance().setValue(SettingsKeys::ShowLogs, checked);
     });
 
     QMenu *settingsMenu = menuBar()->addMenu(tr("Настройки"));
     QAction *appearanceAction = settingsMenu->addAction(tr("Оформление…"));
-    appearanceAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
+    appearanceAction->setShortcuts(withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+,")),
+                                                         QStringLiteral("Ctrl+б")));
     appearanceAction->setMenuRole(QAction::PreferencesRole);
     connect(appearanceAction, &QAction::triggered, this, &MainWindow::openSettings);
 }
@@ -469,8 +496,20 @@ void MainWindow::restartSelectedHost()
 void MainWindow::openSelectedHostFolder()
 {
     const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
-    if (entry)
-        QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath));
+    if (!entry)
+        return;
+
+#ifdef Q_OS_WIN
+    if (QProcess::startDetached(QStringLiteral("explorer.exe"),
+                                QStringList{QDir::toNativeSeparators(entry->folderPath)}))
+        return;
+#else
+    if (QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath)))
+        return;
+#endif
+
+    QMessageBox::warning(this, tr("Не удалось открыть папку"),
+                         tr("Не удалось открыть папку:\n%1").arg(entry->folderPath));
 }
 
 void MainWindow::onHostsChanged()

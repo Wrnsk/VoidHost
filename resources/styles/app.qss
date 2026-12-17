@@ -28,7 +28,7 @@ QMenuBar::item {
     border-radius: ${radiusSmall}px;
 }
 QMenuBar::item:selected {
-    background-color: ${surfaceHover};
+    background-color: ${surface};
 }
 QMenu {
     background-color: ${surface};
@@ -199,6 +199,7 @@ QPushButton#PrimaryButton {
     background-color: ${accent};
     border-color: ${accent};
     color: ${accentText};
+    font-weight: bold;
 }
 QPushButton#PrimaryButton:hover {
     background-color: ${accentHover};

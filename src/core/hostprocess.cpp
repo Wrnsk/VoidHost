@@ -104,6 +104,14 @@ HostProcess::HostProcess(const HostConfig &config, QObject *parent)
 
 HostProcess::~HostProcess()
 {
+    // Receivers (the window, UI widgets) may already be partially destroyed
+    // when child objects are deleted. A destructor must not notify anyone.
+    blockSignals(true);
+    m_process->disconnect(this);
+    m_portSocket->disconnect(this);
+    m_portTimer->disconnect(this);
+    m_stopTimer->disconnect(this);
+
     m_stopTimer->stop();
     m_portTimer->stop();
     m_portSocket->abort();

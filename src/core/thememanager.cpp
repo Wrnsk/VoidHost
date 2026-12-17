@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -13,6 +14,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QStyleHints>
 
 #include <algorithm>
 
@@ -246,6 +248,7 @@ bool ThemeManager::loadTheme(const QString &id)
         return false;
 
     m_current = theme;
+    applyWindowFrame();
     applyFont();
     applyPalette();
     applyStyleSheet();
@@ -278,6 +281,16 @@ void ThemeManager::applyFont()
     QFont font = QApplication::font();
     font.setPointSize(m_current.sizes.value(QStringLiteral("fontPt"), 10));
     QApplication::setFont(font);
+}
+
+void ThemeManager::applyWindowFrame()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (QStyleHints *hints = QGuiApplication::styleHints()) {
+        hints->setColorScheme(isDark() ? Qt::ColorScheme::Dark
+                                      : Qt::ColorScheme::Light);
+    }
+#endif
 }
 
 void ThemeManager::applyPalette()

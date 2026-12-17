@@ -12,7 +12,11 @@ HostManager::HostManager(QObject *parent)
     rebuild();
 }
 
-HostManager::~HostManager() = default;
+HostManager::~HostManager()
+{
+    blockSignals(true);
+    QObject::disconnect(&HostRegistry::instance(), nullptr, this, nullptr);
+}
 
 const HostManager::Entry *HostManager::entryForFolder(const QString &folderPath) const
 {

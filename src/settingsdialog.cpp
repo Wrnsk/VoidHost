@@ -8,8 +8,39 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSystemTrayIcon>
 #include <QVBoxLayout>
+
+namespace {
+
+// The native combo popup aligns the highlighted row with the field. When the
+// last theme is selected it therefore opens upwards. Putting the current row
+// first keeps the popup under the field and opens it downwards.
+class ThemeComboBox : public QComboBox
+{
+public:
+    explicit ThemeComboBox(QWidget *parent = nullptr)
+        : QComboBox(parent)
+    {
+    }
+
+    void showPopup() override
+    {
+        const int current = currentIndex();
+        if (current > 0) {
+            const QSignalBlocker blocker(this);
+            const QString text = itemText(current);
+            const QVariant data = itemData(current);
+            removeItem(current);
+            insertItem(0, text, data);
+            setCurrentIndex(0);
+        }
+        QComboBox::showPopup();
+    }
+};
+
+} // namespace
 
 SettingsDialog::SettingsDialog(QWidget *parent)
     : QDialog(parent)
@@ -17,7 +48,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     setWindowTitle(tr("Настройки"));
     setMinimumWidth(420);
 
-    m_themeCombo = new QComboBox(this);
+    m_themeCombo = new ThemeComboBox(this);
     const QList<ThemeInfo> themes = ThemeManager::instance().availableThemes();
     for (const ThemeInfo &theme : themes)
         m_themeCombo->addItem(theme.name, theme.id);
@@ -58,13 +89,22 @@ SettingsDialog::SettingsDialog(QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
                                              | QDialogButtonBox::Apply, this);
-    buttons->button(QDialogButtonBox::Ok)->setText(tr("ОК"));
-    buttons->button(QDialogButtonBox::Apply)->setText(tr("Применить"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+    QPushButton *okButton = buttons->button(QDialogButtonBox::Ok);
+    QPushButton *applyButton = buttons->button(QDialogButtonBox::Apply);
+    QPushButton *cancelButton = buttons->button(QDialogButtonBox::Cancel);
+    okButton->setText(tr("ОК"));
+    applyButton->setText(tr("Применить"));
+    cancelButton->setText(tr("Отмена"));
+    okButton->setObjectName(QStringLiteral("PrimaryButton"));
+    okButton->setDefault(true);
+    okButton->setAutoDefault(true);
+    applyButton->setAutoDefault(false);
+    applyButton->setDefault(false);
+    cancelButton->setAutoDefault(false);
+    cancelButton->setDefault(false);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
-    connect(buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked,
-            this, &SettingsDialog::saveSettings);
+    connect(applyButton, &QPushButton::clicked, this, &SettingsDialog::saveSettings);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 20, 20, 20);

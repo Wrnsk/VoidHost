@@ -9,8 +9,8 @@
         "surfaceHover": "#eaeef2",
         "input": "#ffffff",
         "border": "#d0d7de",
-        "text": "#1f2328",
-        "textMuted": "#4b5563",
+        "text": "#111418",
+        "textMuted": "#374151",
         "textDisabled": "#8c959f",
         "accent": "#cf222e",
         "accentHover": "#e5534b",
@@ -18,9 +18,9 @@
         "accentText": "#ffffff",
         "selection": "#b6d7ff",
         "selectionText": "#24292f",
-        "danger": "#cf222e",
-        "success": "#1a7f37",
-        "warning": "#9a6700"
+        "danger": "#dc2626",
+        "success": "#16a34a",
+        "warning": "#d97706"
     },
     "sizes": {
         "radius": 8,

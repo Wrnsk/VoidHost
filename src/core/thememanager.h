@@ -62,6 +62,7 @@ private:
     void applyFont();
     void applyPalette();
     void applyStyleSheet();
+    void applyWindowFrame();
 
     Theme m_current;
 };

@@ -137,7 +137,11 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     createButton->setText(tr("Создать"));
     createButton->setObjectName(QStringLiteral("PrimaryButton"));
     createButton->setDefault(true);
-    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Отмена"));
+    createButton->setAutoDefault(true);
+    QPushButton *cancelButton = buttons->button(QDialogButtonBox::Cancel);
+    cancelButton->setText(tr("Отмена"));
+    cancelButton->setAutoDefault(false);
+    cancelButton->setDefault(false);
     connect(buttons, &QDialogButtonBox::accepted, this, &HostWizardDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &HostWizardDialog::reject);
 
