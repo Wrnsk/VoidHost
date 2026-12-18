@@ -45,6 +45,10 @@ target_include_directories(VoidHost PRIVATE src)
 
 target_link_libraries(VoidHost PRIVATE Qt6::Widgets Qt6::Network)
 
+if(WIN32)
+    target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32)
+endif()
+
 install(TARGETS VoidHost
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

@@ -1,6 +1,8 @@
 <RCC>
     <qresource prefix="/">
         <file>styles/app.qss</file>
+        <file>icons/check_light.svg</file>
+        <file>icons/check_dark.svg</file>
         <file>themes/crimson_void.json</file>
         <file>themes/dark.json</file>
         <file>themes/light.json</file>

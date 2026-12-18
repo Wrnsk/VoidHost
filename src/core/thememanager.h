@@ -7,6 +7,9 @@
 #include <QObject>
 #include <QString>
 
+class QEvent;
+class QWidget;
+
 struct ThemeInfo
 {
     QString id;
@@ -63,8 +66,12 @@ private:
     void applyPalette();
     void applyStyleSheet();
     void applyWindowFrame();
+    void applyNativeTitleBar(QWidget *window);
 
     Theme m_current;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 };
 
 #endif // THEMEMANAGER_H

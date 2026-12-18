@@ -290,6 +290,29 @@ QCheckBox, QRadioButton {
 QCheckBox:disabled, QRadioButton:disabled {
     color: ${textDisabled};
 }
+QCheckBox::indicator, QGroupBox::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid ${textMuted};
+    border-radius: ${radiusSmall}px;
+    background-color: ${input};
+}
+QCheckBox::indicator:hover, QGroupBox::indicator:hover {
+    border-color: ${accent};
+}
+QCheckBox::indicator:checked, QGroupBox::indicator:checked {
+    background-color: ${accent};
+    border-color: ${accent};
+    image: url(${checkIcon});
+}
+QCheckBox::indicator:disabled {
+    border-color: ${border};
+    background-color: ${surface};
+}
+QCheckBox::indicator:checked:disabled {
+    background-color: ${accent};
+    border-color: ${accent};
+}
 
 /* ---- Item views ---- */
 QListView, QTreeView, QTableView {

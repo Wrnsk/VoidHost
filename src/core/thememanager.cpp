@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QDebug>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
@@ -15,8 +16,17 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QStyleHints>
+#include <QWidget>
 
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <dwmapi.h>
+#endif
 
 namespace {
 
@@ -248,6 +258,8 @@ bool ThemeManager::loadTheme(const QString &id)
         return false;
 
     m_current = theme;
+    if (qApp)
+        qApp->installEventFilter(this);
     applyWindowFrame();
     applyFont();
     applyPalette();
@@ -291,6 +303,47 @@ void ThemeManager::applyWindowFrame()
                                       : Qt::ColorScheme::Light);
     }
 #endif
+#ifdef Q_OS_WIN
+    const QWidgetList windows = QApplication::topLevelWidgets();
+    for (QWidget *window : windows) {
+        const bool isFrameWindow = window->windowType() == Qt::Window
+            || window->windowType() == Qt::Dialog;
+        if (window->isVisible() && window->isWindow() && isFrameWindow)
+            applyNativeTitleBar(window);
+    }
+#endif
+}
+
+void ThemeManager::applyNativeTitleBar(QWidget *window)
+{
+#ifdef Q_OS_WIN
+    if (!window)
+        return;
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    if (!hwnd)
+        return;
+
+    const BOOL dark = isDark() ? TRUE : FALSE;
+    // Newer Windows 10 builds and Windows 11 use attribute 20; older ones 19.
+    if (FAILED(DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark))))
+        DwmSetWindowAttribute(hwnd, 19, &dark, sizeof(dark));
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#else
+    Q_UNUSED(window);
+#endif
+}
+
+bool ThemeManager::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::Show) {
+        QWidget *window = qobject_cast<QWidget *>(watched);
+        const bool isFrameWindow = window && window->isWindow()
+            && (window->windowType() == Qt::Window || window->windowType() == Qt::Dialog);
+        if (isFrameWindow)
+            applyNativeTitleBar(window);
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 void ThemeManager::applyPalette()
@@ -337,6 +390,10 @@ void ThemeManager::applyStyleSheet()
         tokens.insert(it.key(), it.value().name(QColor::HexRgb));
     for (auto it = m_current.sizes.constBegin(); it != m_current.sizes.constEnd(); ++it)
         tokens.insert(it.key(), QString::number(it.value()));
+    tokens.insert(QStringLiteral("checkIcon"),
+                  color(QStringLiteral("accentText")).lightness() > 128
+                      ? QStringLiteral(":/icons/check_light.svg")
+                      : QStringLiteral(":/icons/check_dark.svg"));
 
     static const QRegularExpression placeholder(QStringLiteral("\\$\\{([A-Za-z0-9_]+)\\}"));
     QString result;

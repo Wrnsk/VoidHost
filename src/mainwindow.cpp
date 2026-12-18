@@ -30,7 +30,6 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPlainTextEdit>
-#include <QProcess>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -43,16 +42,38 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#  include <shlobj.h>
+#  include <objbase.h>
+#endif
+
 namespace {
 
-QList<QKeySequence> withCyrillicFallback(const QKeySequence &primary, const QString &cyrillic)
+#ifdef Q_OS_WIN
+bool openFolderInExplorer(const QString &folderPath)
 {
-    QList<QKeySequence> sequences{primary};
-    const QKeySequence fallback(cyrillic);
-    if (!fallback.isEmpty() && !sequences.contains(fallback))
-        sequences.append(fallback);
-    return sequences;
+    const QString nativePath = QDir::toNativeSeparators(folderPath);
+    const HRESULT initResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool didInitialize = SUCCEEDED(initResult);
+
+    PIDLIST_ABSOLUTE pidl = nullptr;
+    const HRESULT parseResult = SHParseDisplayName(
+        reinterpret_cast<LPCWSTR>(nativePath.utf16()), nullptr, &pidl, 0, nullptr);
+    bool opened = false;
+    if (SUCCEEDED(parseResult) && pidl) {
+        opened = SUCCEEDED(SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0));
+        CoTaskMemFree(pidl);
+    }
+
+    if (didInitialize)
+        CoUninitialize();
+    return opened;
 }
+#endif
 
 QString stateKey(HostProcess::State state)
 {
@@ -350,19 +371,16 @@ void MainWindow::createMenus()
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
 
     QAction *createHostAction = fileMenu->addAction(tr("Создать хост…"));
-    createHostAction->setShortcuts(withCyrillicFallback(QKeySequence(QKeySequence::New),
-                                                         QStringLiteral("Ctrl+т")));
+    createHostAction->setShortcut(QKeySequence::New);
     connect(createHostAction, &QAction::triggered, this, &MainWindow::createHost);
 
     QAction *addHostAction = fileMenu->addAction(tr("Добавить существующий…"));
-    addHostAction->setShortcuts(withCyrillicFallback(QKeySequence(QKeySequence::Open),
-                                                      QStringLiteral("Ctrl+щ")));
+    addHostAction->setShortcut(QKeySequence::Open);
     connect(addHostAction, &QAction::triggered, this, &MainWindow::addHost);
 
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(tr("Выход"));
-    QList<QKeySequence> quitShortcuts = withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+Q")),
-                                                              QStringLiteral("Ctrl+й"));
+    QList<QKeySequence> quitShortcuts{QKeySequence(QStringLiteral("Ctrl+Q"))};
     const QKeySequence standardQuit(QKeySequence::Quit);
     if (!standardQuit.isEmpty() && !quitShortcuts.contains(standardQuit))
         quitShortcuts.append(standardQuit);
@@ -373,16 +391,16 @@ void MainWindow::createMenus()
     QMenu *viewMenu = menuBar()->addMenu(tr("Вид"));
     m_showLogsAction = viewMenu->addAction(tr("Показывать логи"));
     m_showLogsAction->setCheckable(true);
-    m_showLogsAction->setShortcuts(withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+L")),
-                                                         QStringLiteral("Ctrl+д")));
+    m_showLogsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+L")));
     connect(m_showLogsAction, &QAction::triggered, this, [](bool checked) {
         SettingsManager::instance().setValue(SettingsKeys::ShowLogs, checked);
     });
 
     QMenu *settingsMenu = menuBar()->addMenu(tr("Настройки"));
     QAction *appearanceAction = settingsMenu->addAction(tr("Оформление…"));
-    appearanceAction->setShortcuts(withCyrillicFallback(QKeySequence(QStringLiteral("Ctrl+,")),
-                                                         QStringLiteral("Ctrl+б")));
+    // The comma key itself is layout-dependent; Ctrl+б covers the Russian layout.
+    appearanceAction->setShortcuts({QKeySequence(QStringLiteral("Ctrl+,")),
+                                    QKeySequence(QStringLiteral("Ctrl+б"))});
     appearanceAction->setMenuRole(QAction::PreferencesRole);
     connect(appearanceAction, &QAction::triggered, this, &MainWindow::openSettings);
 }
@@ -500,13 +518,12 @@ void MainWindow::openSelectedHostFolder()
         return;
 
 #ifdef Q_OS_WIN
-    if (QProcess::startDetached(QStringLiteral("explorer.exe"),
-                                QStringList{QDir::toNativeSeparators(entry->folderPath)}))
-        return;
-#else
-    if (QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath)))
+    if (openFolderInExplorer(entry->folderPath))
         return;
 #endif
+
+    if (QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath)))
+        return;
 
     QMessageBox::warning(this, tr("Не удалось открыть папку"),
                          tr("Не удалось открыть папку:\n%1").arg(entry->folderPath));
