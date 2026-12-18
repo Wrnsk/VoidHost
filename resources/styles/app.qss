@@ -314,13 +314,6 @@ QCheckBox::indicator:checked:disabled {
     background-color: ${accent};
     border-color: ${accent};
 }
-QGroupBox::indicator {
-    subcontrol-origin: margin;
-    subcontrol-position: top left;
-    left: 10px;
-    top: -4px;
-}
-
 /* ---- Item views ---- */
 QListView, QTreeView, QTableView {
     background-color: ${input};
@@ -382,7 +375,7 @@ QTabBar::tab:selected {
 QGroupBox {
     border: 1px solid ${border};
     border-radius: ${radius}px;
-    margin-top: 22px;
+    margin-top: 12px;
     padding-top: 8px;
 }
 QGroupBox::title {
