@@ -228,6 +228,7 @@ QPushButton#LinkButton {
     color: ${textMuted};
     padding: 4px;
     min-width: 0;
+    font-weight: bold;
 }
 QPushButton#LinkButton:hover {
     background: transparent;
@@ -291,11 +292,11 @@ QCheckBox:disabled, QRadioButton:disabled {
     color: ${textDisabled};
 }
 QCheckBox::indicator, QGroupBox::indicator {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border: 1px solid ${textMuted};
-    border-radius: ${radiusSmall}px;
-    background-color: ${input};
+    border-radius: 5px;
+    background-color: transparent;
 }
 QCheckBox::indicator:hover, QGroupBox::indicator:hover {
     border-color: ${accent};
@@ -307,11 +308,17 @@ QCheckBox::indicator:checked, QGroupBox::indicator:checked {
 }
 QCheckBox::indicator:disabled {
     border-color: ${border};
-    background-color: ${surface};
+    background-color: transparent;
 }
 QCheckBox::indicator:checked:disabled {
     background-color: ${accent};
     border-color: ${accent};
+}
+QGroupBox::indicator {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    top: -4px;
 }
 
 /* ---- Item views ---- */
@@ -375,7 +382,7 @@ QTabBar::tab:selected {
 QGroupBox {
     border: 1px solid ${border};
     border-radius: ${radius}px;
-    margin-top: 12px;
+    margin-top: 22px;
     padding-top: 8px;
 }
 QGroupBox::title {

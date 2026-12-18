@@ -13,6 +13,7 @@
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDialog>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -74,6 +75,48 @@ bool openFolderInExplorer(const QString &folderPath)
     return opened;
 }
 #endif
+
+void showFolderContentsFallback(QWidget *parent, const QString &folderPath)
+{
+    QDialog dialog(parent);
+    dialog.setWindowTitle(QObject::tr("Содержимое папки"));
+    dialog.resize(520, 360);
+
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->setContentsMargins(20, 20, 20, 20);
+    layout->setSpacing(10);
+
+    auto *hint = new QLabel(QObject::tr("Не удалось открыть проводник. Вот содержимое папки хоста:"), &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *pathLabel = new QLabel(QDir::toNativeSeparators(folderPath), &dialog);
+    pathLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    pathLabel->setWordWrap(true);
+    layout->addWidget(pathLabel);
+
+    auto *list = new QListWidget(&dialog);
+    const QFileInfoList entries = QDir(folderPath).entryInfoList(
+        QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name);
+    for (const QFileInfo &info : entries) {
+        auto *item = new QListWidgetItem(info.fileName(), list);
+        item->setIcon(QApplication::style()->standardIcon(
+            info.isDir() ? QStyle::SP_DirIcon : QStyle::SP_FileIcon));
+    }
+    if (entries.isEmpty())
+        list->addItem(QObject::tr("Папка пуста или недоступна"));
+    layout->addWidget(list, 1);
+
+    auto *closeButton = new QPushButton(QObject::tr("Закрыть"), &dialog);
+    closeButton->setDefault(true);
+    QObject::connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::accept);
+    auto *buttonRow = new QHBoxLayout;
+    buttonRow->addStretch();
+    buttonRow->addWidget(closeButton);
+    layout->addLayout(buttonRow);
+
+    dialog.exec();
+}
 
 QString stateKey(HostProcess::State state)
 {
@@ -525,8 +568,7 @@ void MainWindow::openSelectedHostFolder()
     if (QDesktopServices::openUrl(QUrl::fromLocalFile(entry->folderPath)))
         return;
 
-    QMessageBox::warning(this, tr("Не удалось открыть папку"),
-                         tr("Не удалось открыть папку:\n%1").arg(entry->folderPath));
+    showFolderContentsFallback(this, entry->folderPath);
 }
 
 void MainWindow::onHostsChanged()
