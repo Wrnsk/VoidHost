@@ -311,6 +311,9 @@ int main(int argc, char *argv[])
             auto *nameEdit = dialog->findChild<QLineEdit *>(QStringLiteral("WizardName"));
             if (nameEdit)
                 nameEdit->setText(QStringLiteral("Edited Host Name"));
+            auto *autoStartCheck = dialog->findChild<QCheckBox *>(QStringLiteral("WizardAutoStart"));
+            if (autoStartCheck)
+                autoStartCheck->setChecked(true);
             QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
         });
         check(QMetaObject::invokeMethod(&window, "editSelectedHost", Qt::DirectConnection),
@@ -325,6 +328,7 @@ int main(int argc, char *argv[])
                                          &editedConfig, &editLoadError)
                   && editedConfig.name == QStringLiteral("Edited Host Name"),
               QStringLiteral("edited name is saved to host.json"));
+        check(editedConfig.autoStart, QStringLiteral("autoStart enabled through the edit dialog is saved"));
         check(editButton && editButton->isEnabled(), QStringLiteral("edit host button is enabled after edit"));
         if (hostList) {
             hostList->setCurrentRow(1);
@@ -411,6 +415,33 @@ int main(int argc, char *argv[])
         }
         settingsDialog.grab().save(settingsShot);
         settingsDialog.close();
+    }
+
+    // --- autoStart when the application opens again ---
+    {
+        const QString autoFolder = QDir(temp.path()).filePath(QStringLiteral("VoidCRM"));
+        HostConfig autoConfig;
+        QString autoError;
+        check(HostConfig::loadFromFolder(autoFolder, &autoConfig, &autoError) && autoConfig.autoStart,
+              QStringLiteral("host.json has autoStart enabled before the simulated restart"));
+        MainWindow restarted;
+        restarted.setAttribute(Qt::WA_DontShowOnScreen, true);
+        restarted.resize(1200, 760);
+        restarted.show();
+        spin(100);
+        check(waitFor([&]() {
+                  for (HostProcess *p : restarted.findChildren<HostProcess *>()) {
+                      if (p->state() == HostProcess::State::Running)
+                          return true;
+                  }
+                  return false;
+              }, 12000), QStringLiteral("autoStart host starts when the app opens"));
+        int runningAutoStarted = 0;
+        for (HostProcess *p : restarted.findChildren<HostProcess *>()) {
+            if (p->state() == HostProcess::State::Running)
+                ++runningAutoStarted;
+        }
+        check(runningAutoStarted == 1, QStringLiteral("only the host marked autoStart is started automatically"));
     }
 
     qInfo().noquote() << "Failures:" << failures;

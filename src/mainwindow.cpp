@@ -39,6 +39,7 @@
 #include <QStackedWidget>
 #include <QStyle>
 #include <QSystemTrayIcon>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -185,6 +186,9 @@ MainWindow::MainWindow(QWidget *parent)
     createTrayIcon();
     applyLogsVisibility();
     onHostsChanged();
+
+    // Даём окну и списку хостов отрисоваться, затем поднимаем отмеченные хосты.
+    QTimer::singleShot(0, this, &MainWindow::startAutoStartHosts);
 }
 
 MainWindow::~MainWindow()
@@ -541,6 +545,21 @@ void MainWindow::startSelectedHost()
     const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
     if (entry && entry->valid && entry->process)
         entry->process->start();
+}
+
+void MainWindow::startAutoStartHosts()
+{
+    if (m_autoStartHandled)
+        return;
+    m_autoStartHandled = true;
+
+    const QList<HostManager::Entry> entries = m_hostManager->entries();
+    for (const HostManager::Entry &entry : entries) {
+        if (!entry.valid || !entry.process || !entry.config.autoStart)
+            continue;
+        if (entry.process->state() == HostProcess::State::Stopped)
+            entry.process->start();
+    }
 }
 
 void MainWindow::stopSelectedHost()

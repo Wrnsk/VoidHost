@@ -37,6 +37,7 @@ private slots:
     void addHost();
     void removeSelectedHost();
     void startSelectedHost();
+    void startAutoStartHosts();
     void stopSelectedHost();
     void restartSelectedHost();
     void editSelectedHost();
@@ -100,6 +101,7 @@ private:
     QMenu *m_trayHostsMenu = nullptr;
     bool m_forceQuit = false;
     bool m_trayHintShown = false;
+    bool m_autoStartHandled = false;
 };
 
 #endif // MAINWINDOW_H

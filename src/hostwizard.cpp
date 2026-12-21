@@ -148,6 +148,10 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     m_startCheck->setObjectName(QStringLiteral("WizardStart"));
     m_startCheck->setChecked(true);
 
+    m_autoStartCheck = new QCheckBox(tr("Запускать при старте VoidHost"), this);
+    m_autoStartCheck->setObjectName(QStringLiteral("WizardAutoStart"));
+    m_autoStartCheck->setToolTip(tr("Запускать этот хост автоматически при каждом открытии VoidHost."));
+
     m_advancedGroup = new QGroupBox(tr("Дополнительно"), this);
     m_advancedGroup->setObjectName(QStringLiteral("WizardAdvanced"));
 
@@ -189,6 +193,7 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     form->addRow(tr("Программа:"), makeRow(m_programEdit, programBrowse, this));
     form->addRow(tr("Порт:"), portRow);
     form->addRow(m_startCheck);
+    form->addRow(m_autoStartCheck);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     QPushButton *createButton = buttons->button(QDialogButtonBox::Ok);
@@ -230,6 +235,7 @@ HostWizardDialog::HostWizardDialog(const HostConfig &original, QWidget *parent)
     m_workingDirEdit->setText(workingDir == QLatin1String(".") ? QString() : workingDir);
     m_argsEdit->setText(joinArguments(original.args));
     m_envEdit->setPlainText(environmentText(original.env));
+    m_autoStartCheck->setChecked(original.autoStart);
     m_portCheck->setChecked(original.port.has_value());
     if (original.port.has_value())
         m_portEdit->setText(QString::number(*original.port));
@@ -380,6 +386,7 @@ bool HostWizardDialog::buildConfig(QString *error)
         config.port = port;
     }
 
+    config.autoStart = m_autoStartCheck->isChecked();
     m_config = config;
     return true;
 }
@@ -440,6 +447,7 @@ bool HostWizardDialog::buildEditedConfig(QString *error)
         config.port.reset();
     }
 
+    config.autoStart = m_autoStartCheck->isChecked();
     m_config = config;
     return true;
 }

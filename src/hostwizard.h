@@ -41,6 +41,7 @@ private:
     QCheckBox *m_portCheck = nullptr;
     QLineEdit *m_portEdit = nullptr;
     QCheckBox *m_startCheck = nullptr;
+    QCheckBox *m_autoStartCheck = nullptr;
     QGroupBox *m_advancedGroup = nullptr;
     QLineEdit *m_workingDirEdit = nullptr;
     QLineEdit *m_argsEdit = nullptr;

@@ -130,9 +130,12 @@ int main(int argc, char *argv[])
     auto *envEdit = wizard.findChild<QPlainTextEdit *>(QStringLiteral("WizardEnv"));
     auto *portCheck = wizard.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
     auto *portEdit = wizard.findChild<QLineEdit *>(QStringLiteral("WizardPort"));
-    CHECK(programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit,
+    auto *autoStartCheck = wizard.findChild<QCheckBox *>(QStringLiteral("WizardAutoStart"));
+    CHECK(programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit
+              && autoStartCheck,
           QStringLiteral("wizard fields found"));
-    if (programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit) {
+    if (programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit
+        && autoStartCheck) {
         programEdit->setText(QDir::toNativeSeparators(wizProg));
         CHECK(nameEdit->text() == QStringLiteral("Мой сервис"), QStringLiteral("name is auto-filled from the program file"));
         advanced->setChecked(true);
@@ -141,6 +144,7 @@ int main(int argc, char *argv[])
         envEdit->setPlainText(QStringLiteral("KEY=VALUE\nSECOND=2"));
         portCheck->setChecked(true);
         portEdit->setText(QStringLiteral("8123"));
+        autoStartCheck->setChecked(true);
         QMetaObject::invokeMethod(&wizard, "accept", Qt::DirectConnection);
         CHECK(wizard.result() == QDialog::Accepted, QStringLiteral("wizard accepts full valid form"));
         const HostConfig cfg = wizard.config();
@@ -152,6 +156,7 @@ int main(int argc, char *argv[])
                   && cfg.env.value(QStringLiteral("SECOND")) == QStringLiteral("2"),
               QStringLiteral("wizard parses environment lines"));
         CHECK(cfg.port.has_value() && *cfg.port == 8123, QStringLiteral("wizard keeps explicitly entered port"));
+        CHECK(cfg.autoStart, QStringLiteral("wizard saves the autoStart checkbox"));
         CHECK(QDir::cleanPath(cfg.resolvedWorkingDirectory()) == QDir::cleanPath(workDir),
               QStringLiteral("wizard keeps advanced working directory"));
         QString saveError;
@@ -159,6 +164,7 @@ int main(int argc, char *argv[])
         HostConfig reloaded;
         CHECK(HostConfig::loadFromFolder(wizDir, &reloaded, &saveError),
               QStringLiteral("wizard host.json reloads: ") + saveError);
+        CHECK(reloaded.autoStart, QStringLiteral("autoStart survives host.json round-trip"));
     } else {
         QCoreApplication::exit(1);
     }
@@ -326,17 +332,21 @@ int main(int argc, char *argv[])
         auto *editEnv = modified.findChild<QPlainTextEdit *>(QStringLiteral("WizardEnv"));
         auto *editPortCheck = modified.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
         auto *editWorkingDir = modified.findChild<QLineEdit *>(QStringLiteral("WizardWorkingDir"));
-        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir,
+        auto *editAutoStart = modified.findChild<QCheckBox *>(QStringLiteral("WizardAutoStart"));
+        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart,
               QStringLiteral("edit dialog fields found"));
+        CHECK(editAutoStart && editAutoStart->isChecked(),
+              QStringLiteral("edit dialog reflects the saved autoStart value"));
         CHECK(editWorkingDir && editWorkingDir->text().isEmpty()
                   && editWorkingDir->placeholderText().contains(QStringLiteral("по умолчанию")),
               QStringLiteral("default working directory is shown as a placeholder, not a dot"));
-        if (editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir) {
+        if (editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart) {
             editName->setText(QStringLiteral("After Edit"));
             editCommand->setText(QCoreApplication::applicationFilePath());
             editArgs->setText(QStringLiteral("--changed one"));
             editEnv->setPlainText(QStringLiteral("NEW=1\nSECOND=two"));
             editPortCheck->setChecked(false);
+            editAutoStart->setChecked(false);
             QMetaObject::invokeMethod(&modified, "accept", Qt::DirectConnection);
             CHECK(modified.result() == QDialog::Accepted, QStringLiteral("edit dialog accepts changed config"));
             HostConfig changed;
@@ -353,7 +363,7 @@ int main(int argc, char *argv[])
             CHECK(!changed.port.has_value(), QStringLiteral("port can be removed by editing"));
             CHECK(changed.workingDirectory == QStringLiteral("."),
                   QStringLiteral("empty working directory field still saves the default '.'"));
-            CHECK(changed.autoStart, QStringLiteral("autoStart remains set after editing"));
+            CHECK(!changed.autoStart, QStringLiteral("autoStart can be turned off by editing"));
 
             const QByteArray savedBytes = readBytes(QDir(editDir).filePath(QStringLiteral("host.json")));
             HostWizardDialog invalidEdit(changed);
