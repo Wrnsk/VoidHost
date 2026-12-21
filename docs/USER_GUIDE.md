@@ -127,7 +127,7 @@ VoidHost запускает локальные сервисы (программ�
 
 **Как проверить SHA-256 скачанного архива?**
 
-В PowerShell из папки с архивом выполните `Get-FileHash .\VoidHost-0.1.0-win64.zip -Algorithm SHA256` (или `certutil -hashfile .\VoidHost-0.1.0-win64.zip SHA256`). Полученное значение сравните с файлом `VoidHost-0.1.0-win64.zip.sha256` на странице релиза — хеши должны совпасть.
+В PowerShell из папки с архивом выполните `Get-FileHash .\VoidHost-0.2.0-win64.zip -Algorithm SHA256` (или `certutil -hashfile .\VoidHost-0.2.0-win64.zip SHA256`). Полученное значение сравните с файлом `VoidHost-0.2.0-win64.zip.sha256` на странице релиза — хеши должны совпасть.
 
 ## Что пока не входит
 
