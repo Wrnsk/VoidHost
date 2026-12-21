@@ -45,6 +45,27 @@ bool HostManager::removeHost(const QString &folderPath, QString *error)
     return HostRegistry::instance().removeFolder(folderPath, error);
 }
 
+bool HostManager::reloadHost(const QString &folderPath)
+{
+    const Entry *entry = entryForFolder(folderPath);
+    if (!entry)
+        return false;
+
+    HostProcess *oldProcess = m_processes.value(entry->folderPath, nullptr);
+    if (oldProcess && oldProcess->isActive())
+        return false;
+
+    if (oldProcess) {
+        m_processes.remove(entry->folderPath);
+        oldProcess->disconnect(this);
+        oldProcess->deleteLater();
+    }
+
+    // Rebuild reads host.json again, so the new configuration comes from disk.
+    rebuild();
+    return true;
+}
+
 void HostManager::connectProcess(const QString &folderPath, HostProcess *process)
 {
     connect(process, &HostProcess::stateChanged, this,

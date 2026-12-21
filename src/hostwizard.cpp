@@ -21,6 +21,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
+
 namespace {
 
 QWidget *makeRow(QWidget *field, QWidget *button, QWidget *parent)
@@ -54,6 +56,48 @@ QString findExecutable(const QStringList &names)
             return QDir::cleanPath(path);
     }
     return {};
+}
+
+QString quoteArgument(const QString &argument)
+{
+    if (argument.isEmpty())
+        return QStringLiteral("\"\"");
+
+    bool needsQuotes = false;
+    for (const QChar character : argument) {
+        if (character.isSpace() || character == QLatin1Char('"')) {
+            needsQuotes = true;
+            break;
+        }
+    }
+    if (!needsQuotes)
+        return argument;
+
+    // QProcess::splitCommand follows its own rules (not Windows or POSIX
+    // shell quoting): wrap tokens with spaces in double quotes, and encode a
+    // literal double quote as three consecutive double quotes.
+    QString escaped = argument;
+    escaped.replace(QLatin1Char('"'), QStringLiteral("\"\"\""));
+    return QLatin1Char('"') + escaped + QLatin1Char('"');
+}
+
+QString joinArguments(const QStringList &arguments)
+{
+    QStringList parts;
+    parts.reserve(arguments.size());
+    for (const QString &argument : arguments)
+        parts.append(quoteArgument(argument));
+    return parts.join(QLatin1Char(' '));
+}
+
+QString environmentText(const QHash<QString, QString> &environment)
+{
+    QStringList keys = environment.keys();
+    std::sort(keys.begin(), keys.end());
+    QStringList lines;
+    for (const QString &key : keys)
+        lines.append(key + QLatin1Char('=') + environment.value(key));
+    return lines.join(QLatin1Char('\n'));
 }
 
 } // namespace
@@ -130,9 +174,9 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     advancedForm->addRow(tr("Аргументы запуска:"), m_argsEdit);
     advancedForm->addRow(tr("Переменные окружения:"), m_envEdit);
 
-    auto *hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."), this);
-    hint->setObjectName(QStringLiteral("HintText"));
-    hint->setWordWrap(true);
+    m_hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."), this);
+    m_hint->setObjectName(QStringLiteral("HintText"));
+    m_hint->setWordWrap(true);
 
     auto *form = new QFormLayout;
     form->setHorizontalSpacing(14);
@@ -144,6 +188,7 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     QPushButton *createButton = buttons->button(QDialogButtonBox::Ok);
+    m_okButton = createButton;
     createButton->setText(tr("Создать"));
     createButton->setObjectName(QStringLiteral("PrimaryButton"));
     createButton->setDefault(true);
@@ -159,9 +204,34 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
     layout->addLayout(form);
-    layout->addWidget(hint);
+    layout->addWidget(m_hint);
     layout->addWidget(m_advancedGroup);
     layout->addWidget(buttons);
+}
+
+HostWizardDialog::HostWizardDialog(const HostConfig &original, QWidget *parent)
+    : HostWizardDialog(parent)
+{
+    m_editMode = true;
+    m_original = original;
+    setWindowTitle(tr("Редактирование хоста"));
+    m_hint->setText(tr("host.json будет обновлён. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."));
+    m_okButton->setText(tr("Сохранить"));
+    m_startCheck->hide();
+
+    m_nameEdit->setText(original.name);
+    m_programEdit->setText(original.command);
+    m_programEdit->setToolTip(tr("Команда запуска из host.json (например, python или путь к .exe)"));
+    m_workingDirEdit->setText(original.workingDirectory.isEmpty()
+                                  ? QStringLiteral(".")
+                                  : original.workingDirectory);
+    m_argsEdit->setText(joinArguments(original.args));
+    m_envEdit->setPlainText(environmentText(original.env));
+    m_portCheck->setChecked(original.port.has_value());
+    if (original.port.has_value())
+        m_portEdit->setText(QString::number(*original.port));
+    else
+        m_portEdit->setEnabled(false);
 }
 
 void HostWizardDialog::browseProgram()
@@ -205,6 +275,9 @@ void HostWizardDialog::browseWorkingDirectory()
 
 void HostWizardDialog::onProgramChanged()
 {
+    if (m_editMode)
+        return;
+
     const QString path = m_programEdit->text().trimmed();
     if (path.isEmpty())
         return;
@@ -308,11 +381,83 @@ bool HostWizardDialog::buildConfig(QString *error)
     return true;
 }
 
+bool HostWizardDialog::buildEditedConfig(QString *error)
+{
+    const auto fail = [error](const QString &message) {
+        if (error)
+            *error = message;
+        return false;
+    };
+    if (error)
+        error->clear();
+
+    const QString name = m_nameEdit->text().trimmed();
+    if (name.isEmpty())
+        return fail(tr("Укажите имя хоста"));
+
+    const QString command = m_programEdit->text().trimmed();
+    if (command.isEmpty())
+        return fail(tr("Укажите команду запуска"));
+
+    HostConfig config = m_original;
+    config.name = name;
+    config.command = command;
+
+    const QString workingDir = m_workingDirEdit->text().trimmed();
+    config.workingDirectory = workingDir.isEmpty()
+        ? QStringLiteral(".")
+        : QDir::fromNativeSeparators(workingDir);
+    if (!QFileInfo(config.resolvedWorkingDirectory()).isDir())
+        return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
+
+    config.args = QProcess::splitCommand(m_argsEdit->text());
+
+    config.env.clear();
+    const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (line.isEmpty())
+            continue;
+        const qsizetype equals = line.indexOf(QLatin1Char('='));
+        if (equals <= 0)
+            return fail(tr("Неверная строка окружения: «%1». Ожидается KEY=VALUE").arg(line));
+        const QString key = line.left(equals).trimmed();
+        if (key.isEmpty())
+            return fail(tr("Пустое имя переменной окружения в строке: «%1»").arg(line));
+        config.env.insert(key, line.mid(equals + 1));
+    }
+
+    if (m_portCheck->isChecked()) {
+        bool portOk = false;
+        const int port = m_portEdit->text().trimmed().toInt(&portOk);
+        if (!portOk || port < 1 || port > 65535)
+            return fail(tr("Укажите корректный порт (1–65535)"));
+        config.port = port;
+    } else {
+        config.port.reset();
+    }
+
+    m_config = config;
+    return true;
+}
+
 void HostWizardDialog::accept()
 {
     QString error;
-    if (!buildConfig(&error)) {
+    const bool built = m_editMode ? buildEditedConfig(&error) : buildConfig(&error);
+    if (!built) {
         QMessageBox::warning(this, tr("Проверьте данные"), error);
+        return;
+    }
+
+    if (m_editMode) {
+        if (!m_config.save(&error)) {
+            QMessageBox::warning(this, tr("Не удалось сохранить host.json"), error);
+            return;
+        }
+        m_openExisting = false;
+        m_startAfterAdd = false;
+        QDialog::accept();
         return;
     }
 

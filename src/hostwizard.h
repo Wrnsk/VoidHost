@@ -7,8 +7,10 @@
 
 class QCheckBox;
 class QGroupBox;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
+class QPushButton;
 
 class HostWizardDialog : public QDialog
 {
@@ -16,10 +18,12 @@ class HostWizardDialog : public QDialog
 
 public:
     explicit HostWizardDialog(QWidget *parent = nullptr);
+    explicit HostWizardDialog(const HostConfig &original, QWidget *parent = nullptr);
 
     HostConfig config() const { return m_config; }
     bool openExisting() const { return m_openExisting; }
     bool startAfterAdd() const { return m_startAfterAdd; }
+    bool isEditMode() const { return m_editMode; }
 
     void accept() override;
 
@@ -30,6 +34,7 @@ private slots:
 
 private:
     bool buildConfig(QString *error);
+    bool buildEditedConfig(QString *error);
 
     QLineEdit *m_nameEdit = nullptr;
     QLineEdit *m_programEdit = nullptr;
@@ -40,10 +45,14 @@ private:
     QLineEdit *m_workingDirEdit = nullptr;
     QLineEdit *m_argsEdit = nullptr;
     QPlainTextEdit *m_envEdit = nullptr;
+    QLabel *m_hint = nullptr;
+    QPushButton *m_okButton = nullptr;
 
     HostConfig m_config;
+    HostConfig m_original;
     bool m_openExisting = false;
     bool m_startAfterAdd = false;
+    bool m_editMode = false;
     QString m_autoName;
 };
 

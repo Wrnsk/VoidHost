@@ -288,6 +288,86 @@ int main(int argc, char *argv[])
         }
     }
 
+    // --- Editing a host: reuse wizard, round-trip fields, preserve autoStart ---
+    {
+        const QString editDir = QDir(root).filePath(QStringLiteral("EditHost"));
+        QDir().mkpath(editDir);
+        HostConfig original = makeConfig(editDir, QStringLiteral("Before Edit"), QStringLiteral("cmd.exe"),
+                                         {QStringLiteral("--name"), QStringLiteral("two words"),
+                                          QStringLiteral("quote\"inside"), QStringLiteral("C:\\Program Files\\x\\")});
+        original.port = 8123;
+        original.autoStart = true;
+        original.env.insert(QStringLiteral("KEY"), QStringLiteral("VALUE"));
+        original.env.insert(QStringLiteral("SECOND"), QStringLiteral("2=2"));
+        CHECK(original.save(&err), QStringLiteral("editable host.json saved"));
+        CHECK(manager.addHost(editDir, &err), QStringLiteral("editable host added: ") + err);
+        HostProcess *before = manager.entryForFolder(editDir) ? manager.entryForFolder(editDir)->process : nullptr;
+        CHECK(before != nullptr, QStringLiteral("editable host has a process"));
+
+        HostWizardDialog unchanged(original);
+        CHECK(unchanged.isEditMode(), QStringLiteral("edit-mode dialog is marked as editing"));
+        QMetaObject::invokeMethod(&unchanged, "accept", Qt::DirectConnection);
+        CHECK(unchanged.result() == QDialog::Accepted, QStringLiteral("edit dialog accepts unchanged config"));
+        HostConfig roundTripped;
+        QString editError;
+        CHECK(HostConfig::loadFromFolder(editDir, &roundTripped, &editError),
+              QStringLiteral("edited host.json loads: ") + editError);
+        CHECK(roundTripped.args == original.args, QStringLiteral("args survive edit dialog round-trip"));
+        CHECK(roundTripped.env == original.env, QStringLiteral("env survives edit dialog round-trip"));
+        CHECK(roundTripped.port == original.port, QStringLiteral("port survives edit dialog round-trip"));
+        CHECK(roundTripped.autoStart, QStringLiteral("autoStart is preserved by the editor"));
+
+        HostWizardDialog modified(roundTripped);
+        auto *editName = modified.findChild<QLineEdit *>(QStringLiteral("WizardName"));
+        auto *editCommand = modified.findChild<QLineEdit *>(QStringLiteral("WizardProgram"));
+        auto *editArgs = modified.findChild<QLineEdit *>(QStringLiteral("WizardArgs"));
+        auto *editEnv = modified.findChild<QPlainTextEdit *>(QStringLiteral("WizardEnv"));
+        auto *editPortCheck = modified.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
+        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck,
+              QStringLiteral("edit dialog fields found"));
+        if (editName && editCommand && editArgs && editEnv && editPortCheck) {
+            editName->setText(QStringLiteral("After Edit"));
+            editCommand->setText(QCoreApplication::applicationFilePath());
+            editArgs->setText(QStringLiteral("--changed one"));
+            editEnv->setPlainText(QStringLiteral("NEW=1\nSECOND=two"));
+            editPortCheck->setChecked(false);
+            QMetaObject::invokeMethod(&modified, "accept", Qt::DirectConnection);
+            CHECK(modified.result() == QDialog::Accepted, QStringLiteral("edit dialog accepts changed config"));
+            HostConfig changed;
+            CHECK(HostConfig::loadFromFolder(editDir, &changed, &editError),
+                  QStringLiteral("changed host.json loads: ") + editError);
+            CHECK(changed.name == QStringLiteral("After Edit"), QStringLiteral("edited name saved"));
+            CHECK(changed.command == QCoreApplication::applicationFilePath(),
+                  QStringLiteral("edited command saved"));
+            CHECK(changed.args == QStringList({QStringLiteral("--changed"), QStringLiteral("one")}),
+                  QStringLiteral("edited args saved"));
+            CHECK(changed.env.value(QStringLiteral("NEW")) == QStringLiteral("1")
+                      && changed.env.value(QStringLiteral("SECOND")) == QStringLiteral("two"),
+                  QStringLiteral("edited env saved"));
+            CHECK(!changed.port.has_value(), QStringLiteral("port can be removed by editing"));
+            CHECK(changed.autoStart, QStringLiteral("autoStart remains set after editing"));
+
+            const QByteArray savedBytes = readBytes(QDir(editDir).filePath(QStringLiteral("host.json")));
+            HostWizardDialog invalidEdit(changed);
+            invalidEdit.findChild<QLineEdit *>(QStringLiteral("WizardName"))->setText(QStringLiteral(" "));
+            QString editMessage;
+            armMessageBoxHandler(QString(), &editMessage);
+            QMetaObject::invokeMethod(&invalidEdit, "accept", Qt::DirectConnection);
+            CHECK(invalidEdit.result() != QDialog::Accepted, QStringLiteral("invalid edit does not close dialog"));
+            CHECK(editMessage.contains(QStringLiteral("Укажите имя хоста")),
+                  QStringLiteral("invalid edit reports the problem"));
+            CHECK(readBytes(QDir(editDir).filePath(QStringLiteral("host.json"))) == savedBytes,
+                  QStringLiteral("invalid edit does not touch host.json"));
+
+            CHECK(manager.reloadHost(editDir), QStringLiteral("HostManager reloads the edited host"));
+            const HostManager::Entry *reloaded = manager.entryForFolder(editDir);
+            CHECK(reloaded && reloaded->valid && reloaded->config.name == QStringLiteral("After Edit"),
+                  QStringLiteral("manager exposes the edited config"));
+            CHECK(reloaded && reloaded->process && reloaded->process != before,
+                  QStringLiteral("reloadHost creates a fresh HostProcess"));
+        }
+    }
+
     qInfo().noquote() << "Failures:" << failures;
     QDir(configDir).removeRecursively();
     return failures;

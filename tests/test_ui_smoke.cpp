@@ -173,6 +173,14 @@ int main(int argc, char *argv[])
     check(stateLabel && stateLabel->text() == QStringLiteral("Остановлен"),
           QStringLiteral("initial state is shown in details"));
 
+    QPushButton *editButton = nullptr;
+    for (QPushButton *button : window.findChildren<QPushButton *>()) {
+        if (button->text() == QStringLiteral("Редактировать"))
+            editButton = button;
+    }
+    check(editButton != nullptr, QStringLiteral("edit host button is present"));
+    check(editButton && editButton->isEnabled(), QStringLiteral("edit host button is enabled for a stopped host"));
+
     auto *logPanel = window.findChild<QFrame *>(QStringLiteral("LogPanel"));
     check(logPanel && !logPanel->isVisible(), QStringLiteral("logs panel is hidden by default"));
     QAction *showLogsAction = nullptr;
@@ -239,6 +247,7 @@ int main(int argc, char *argv[])
         spin(250);
         check(stateLabel && stateLabel->text() == QStringLiteral("Работает"),
               QStringLiteral("details show Running after start"));
+        check(editButton && !editButton->isEnabled(), QStringLiteral("edit host button is disabled while host is running"));
         check(hostList && hostList->item(0)->text().contains(QStringLiteral("Работает")),
               QStringLiteral("list shows Running after start"));
         check(logConsole && logConsole->toPlainText().contains(QStringLiteral("Процесс запущен")),
@@ -289,7 +298,34 @@ int main(int argc, char *argv[])
         spin(100);
         check(stateLabel && stateLabel->text() == QStringLiteral("Остановлен"),
               QStringLiteral("details show Stopped after stop"));
+        check(editButton && editButton->isEnabled(), QStringLiteral("edit host button is enabled again after stop"));
 
+        bool editDialogSeen = false;
+        bool editDialogWasEditMode = false;
+        QTimer::singleShot(100, [&]() {
+            auto *dialog = qobject_cast<HostWizardDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            editDialogSeen = true;
+            editDialogWasEditMode = dialog->isEditMode();
+            auto *nameEdit = dialog->findChild<QLineEdit *>(QStringLiteral("WizardName"));
+            if (nameEdit)
+                nameEdit->setText(QStringLiteral("Edited Host Name"));
+            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
+        });
+        check(QMetaObject::invokeMethod(&window, "editSelectedHost", Qt::DirectConnection),
+              QStringLiteral("editSelectedHost slot invoked"));
+        check(editDialogSeen && editDialogWasEditMode, QStringLiteral("edit dialog opens in edit mode"));
+        spin(100);
+        check(hostList && hostList->item(0)->text().contains(QStringLiteral("Edited Host Name")),
+              QStringLiteral("edited name appears in the host list after save"));
+        HostConfig editedConfig;
+        QString editLoadError;
+        check(HostConfig::loadFromFolder(QDir(temp.path()).filePath(QStringLiteral("VoidCRM")),
+                                         &editedConfig, &editLoadError)
+                  && editedConfig.name == QStringLiteral("Edited Host Name"),
+              QStringLiteral("edited name is saved to host.json"));
+        check(editButton && editButton->isEnabled(), QStringLiteral("edit host button is enabled after edit"));
         if (hostList) {
             hostList->setCurrentRow(1);
             spin(100);

@@ -351,6 +351,7 @@ void MainWindow::createCentralContent()
     m_startButton->setObjectName(QStringLiteral("PrimaryButton"));
     m_stopButton = new QPushButton(tr("Остановить"), detailPage);
     m_restartButton = new QPushButton(tr("Перезапустить"), detailPage);
+    m_editButton = new QPushButton(tr("Редактировать"), detailPage);
     m_openFolderButton = new QPushButton(tr("Открыть папку"), detailPage);
     m_removeButton = new QPushButton(tr("Убрать хост"), detailPage);
     m_removeButton->setObjectName(QStringLiteral("DangerButton"));
@@ -359,6 +360,7 @@ void MainWindow::createCentralContent()
     buttonsRow->addWidget(m_stopButton);
     buttonsRow->addWidget(m_restartButton);
     buttonsRow->addStretch();
+    buttonsRow->addWidget(m_editButton);
     buttonsRow->addWidget(m_openFolderButton);
     buttonsRow->addWidget(m_removeButton);
     detailsLayout->addLayout(buttonsRow);
@@ -367,6 +369,7 @@ void MainWindow::createCentralContent()
     connect(m_startButton, &QPushButton::clicked, this, &MainWindow::startSelectedHost);
     connect(m_stopButton, &QPushButton::clicked, this, &MainWindow::stopSelectedHost);
     connect(m_restartButton, &QPushButton::clicked, this, &MainWindow::restartSelectedHost);
+    connect(m_editButton, &QPushButton::clicked, this, &MainWindow::editSelectedHost);
     connect(m_openFolderButton, &QPushButton::clicked, this, &MainWindow::openSelectedHostFolder);
     connect(m_removeButton, &QPushButton::clicked, this, &MainWindow::removeSelectedHost);
 
@@ -554,6 +557,25 @@ void MainWindow::restartSelectedHost()
         entry->process->restart();
 }
 
+void MainWindow::editSelectedHost()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (!entry || !entry->valid || !entry->process || entry->process->isActive())
+        return;
+
+    const QString folder = entry->folderPath;
+    HostWizardDialog dialog(entry->config, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    if (!m_hostManager->reloadHost(folder)) {
+        QMessageBox::warning(this, tr("Не удалось перечитать хост"),
+                             tr("Не удалось перечитать настройки хоста из host.json."));
+        return;
+    }
+    setSelectedFolder(folder);
+}
+
 void MainWindow::openSelectedHostFolder()
 {
     const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
@@ -716,6 +738,7 @@ void MainWindow::updateSelectedHostView()
         m_startButton->setEnabled(false);
         m_stopButton->setEnabled(false);
         m_restartButton->setEnabled(false);
+        m_editButton->setEnabled(false);
         m_removeButton->setEnabled(true);
         m_logConsole->clear();
         return;
@@ -745,6 +768,9 @@ void MainWindow::updateSelectedHostView()
     m_startButton->setEnabled(!active);
     m_stopButton->setEnabled(active);
     m_restartButton->setEnabled(true);
+    m_editButton->setEnabled(!active);
+    m_editButton->setToolTip(active ? tr("Остановите хост, чтобы изменить настройки")
+                                    : tr("Изменить настройки хоста"));
     m_removeButton->setEnabled(true);
 
     updateLogView();

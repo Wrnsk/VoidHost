@@ -39,6 +39,7 @@ private slots:
     void startSelectedHost();
     void stopSelectedHost();
     void restartSelectedHost();
+    void editSelectedHost();
     void openSelectedHostFolder();
     void onHostsChanged();
     void onHostStateChanged(const QString &folderPath, HostProcess::State state);
@@ -86,6 +87,7 @@ private:
     QPushButton *m_startButton = nullptr;
     QPushButton *m_stopButton = nullptr;
     QPushButton *m_restartButton = nullptr;
+    QPushButton *m_editButton = nullptr;
     QPushButton *m_removeButton = nullptr;
     QPushButton *m_openFolderButton = nullptr;
     QPlainTextEdit *m_logConsole = nullptr;

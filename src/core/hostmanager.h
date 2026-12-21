@@ -31,6 +31,7 @@ public:
 
     bool addHost(const QString &folderPath, QString *error = nullptr);
     bool removeHost(const QString &folderPath, QString *error = nullptr);
+    bool reloadHost(const QString &folderPath);
 
 signals:
     void hostsChanged();
@@ -47,4 +48,3 @@ private:
 };
 
 #endif // HOSTMANAGER_H
-
