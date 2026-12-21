@@ -1,5 +1,7 @@
 # VoidHost
 
+[![CI](https://github.com/Wrnsk/VoidHost/actions/workflows/ci.yml/badge.svg)](https://github.com/Wrnsk/VoidHost/actions/workflows/ci.yml)
+
 Локальный хостинг сервисов для экосистемы Void. VoidHost — отдельное приложение, которое запускает, останавливает и показывает состояние локальных сервисов (в первую очередь backend VoidCRM), чтобы не делать это вручную из консоли.
 
 Архитектура и планы развития — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), инструкция пользователя — в [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
@@ -57,6 +59,16 @@ cmake --build build
 
 Готовая сборка из Releases самодостаточна: Qt и runtime-библиотеки уже внутри, устанавливать Qt пользователю не нужно.
 
+## Тесты
+
+В репозитории есть автотесты (CTest): темы, настройки, `host.json`, реестр, процессы/порты/дерево процессов, мастер, first-run и UI-smoke. После сборки:
+
+```powershell
+ctest --test-dir build --output-on-failure
+```
+
+Тесты занимают рабочую папку и запускаются в offscreen-режиме Qt. Для релизной сборки без тестов передайте `-DBUILD_TESTING=OFF` при конфигурации. CI собирает проект и запускает тесты на Windows при каждом push и pull request.
+
 ## Структура
 
 - `src/main.cpp` — точка входа, применение темы, чтение настроек.
@@ -76,6 +88,8 @@ cmake --build build
 - `docs/ARCHITECTURE.md` — архитектурные решения и этапы.
 - `docs/USER_GUIDE.md` — инструкция пользователя.
 - `examples/demo-server/` — демо-сервис для проверки VHost без собственного приложения.
+- `tests/` — автотесты (CTest); запускаются после сборки.
+- `.github/workflows/ci.yml` — CI: сборка Windows + тесты.
 
 ## Как добавить хост
 

@@ -49,6 +49,11 @@ if(WIN32)
     target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32)
 endif()
 
+include(CTest)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
+
 install(TARGETS VoidHost
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
