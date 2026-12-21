@@ -131,6 +131,9 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     m_portEdit->setMinimumWidth(90);
     m_portEdit->setAlignment(Qt::AlignRight);
     m_portEdit->setEnabled(false);
+    const QString portTooltip = tr("VHost не передаёт порт программе. Укажите тот же порт в её настройках или аргументах (например, --port 8080). Перед запуском VHost проверит, что порт свободен, а после запуска будет подключаться к 127.0.0.1:<порт>, пока сервис не начнёт отвечать.");
+    m_portCheck->setToolTip(portTooltip);
+    m_portEdit->setToolTip(portTooltip);
     connect(m_portCheck, &QCheckBox::toggled, m_portEdit, &QWidget::setEnabled);
 
     auto *portRow = new QWidget(this);
@@ -154,7 +157,8 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
 
     m_workingDirEdit = new QLineEdit(m_advancedGroup);
     m_workingDirEdit->setObjectName(QStringLiteral("WizardWorkingDir"));
-    m_workingDirEdit->setPlaceholderText(tr("Папка программы"));
+    m_workingDirEdit->setPlaceholderText(tr("Папка программы (по умолчанию)"));
+    m_workingDirEdit->setToolTip(tr("Относительный путь считается от папки host.json. Оставьте поле пустым, чтобы использовать саму папку хоста (в host.json это «.»)."));
     auto *workDirectoriesButton = new QPushButton(tr("Обзор…"), m_advancedGroup);
     workDirectoriesButton->setAutoDefault(false);
     workDirectoriesButton->setDefault(false);
@@ -174,7 +178,7 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     advancedForm->addRow(tr("Аргументы запуска:"), m_argsEdit);
     advancedForm->addRow(tr("Переменные окружения:"), m_envEdit);
 
-    m_hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."), this);
+    m_hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать. Порт программе не передаётся — укажите его в аргументах или настройках сервиса."), this);
     m_hint->setObjectName(QStringLiteral("HintText"));
     m_hint->setWordWrap(true);
 
@@ -215,16 +219,15 @@ HostWizardDialog::HostWizardDialog(const HostConfig &original, QWidget *parent)
     m_editMode = true;
     m_original = original;
     setWindowTitle(tr("Редактирование хоста"));
-    m_hint->setText(tr("host.json будет обновлён. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать."));
+    m_hint->setText(tr("host.json будет обновлён. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать. Порт программе не передаётся — укажите его в аргументах или настройках сервиса."));
     m_okButton->setText(tr("Сохранить"));
     m_startCheck->hide();
 
     m_nameEdit->setText(original.name);
     m_programEdit->setText(original.command);
     m_programEdit->setToolTip(tr("Команда запуска из host.json (например, python или путь к .exe)"));
-    m_workingDirEdit->setText(original.workingDirectory.isEmpty()
-                                  ? QStringLiteral(".")
-                                  : original.workingDirectory);
+    const QString workingDir = original.workingDirectory.trimmed();
+    m_workingDirEdit->setText(workingDir == QLatin1String(".") ? QString() : workingDir);
     m_argsEdit->setText(joinArguments(original.args));
     m_envEdit->setPlainText(environmentText(original.env));
     m_portCheck->setChecked(original.port.has_value());

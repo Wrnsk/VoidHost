@@ -315,6 +315,8 @@ int main(int argc, char *argv[])
         CHECK(roundTripped.args == original.args, QStringLiteral("args survive edit dialog round-trip"));
         CHECK(roundTripped.env == original.env, QStringLiteral("env survives edit dialog round-trip"));
         CHECK(roundTripped.port == original.port, QStringLiteral("port survives edit dialog round-trip"));
+        CHECK(roundTripped.workingDirectory == QStringLiteral("."),
+              QStringLiteral("default working directory survives edit dialog round-trip"));
         CHECK(roundTripped.autoStart, QStringLiteral("autoStart is preserved by the editor"));
 
         HostWizardDialog modified(roundTripped);
@@ -323,9 +325,13 @@ int main(int argc, char *argv[])
         auto *editArgs = modified.findChild<QLineEdit *>(QStringLiteral("WizardArgs"));
         auto *editEnv = modified.findChild<QPlainTextEdit *>(QStringLiteral("WizardEnv"));
         auto *editPortCheck = modified.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
-        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck,
+        auto *editWorkingDir = modified.findChild<QLineEdit *>(QStringLiteral("WizardWorkingDir"));
+        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir,
               QStringLiteral("edit dialog fields found"));
-        if (editName && editCommand && editArgs && editEnv && editPortCheck) {
+        CHECK(editWorkingDir && editWorkingDir->text().isEmpty()
+                  && editWorkingDir->placeholderText().contains(QStringLiteral("по умолчанию")),
+              QStringLiteral("default working directory is shown as a placeholder, not a dot"));
+        if (editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir) {
             editName->setText(QStringLiteral("After Edit"));
             editCommand->setText(QCoreApplication::applicationFilePath());
             editArgs->setText(QStringLiteral("--changed one"));
@@ -345,6 +351,8 @@ int main(int argc, char *argv[])
                       && changed.env.value(QStringLiteral("SECOND")) == QStringLiteral("two"),
                   QStringLiteral("edited env saved"));
             CHECK(!changed.port.has_value(), QStringLiteral("port can be removed by editing"));
+            CHECK(changed.workingDirectory == QStringLiteral("."),
+                  QStringLiteral("empty working directory field still saves the default '.'"));
             CHECK(changed.autoStart, QStringLiteral("autoStart remains set after editing"));
 
             const QByteArray savedBytes = readBytes(QDir(editDir).filePath(QStringLiteral("host.json")));

@@ -63,13 +63,14 @@ int main(int argc, char *argv[])
     const QString userDir = ThemeManager::userThemesDir();
     QDir().mkpath(userDir);
     QFile source(QStringLiteral(":/themes/dark.json"));
-    source.open(QIODevice::ReadOnly);
+    check(source.open(QIODevice::ReadOnly), QStringLiteral("built-in dark theme source opens"));
     QString json = QString::fromUtf8(source.readAll());
     json.replace(QStringLiteral("\"Dark\""), QStringLiteral("\"Custom Test\""));
     json.replace(QStringLiteral("#569cd6"), QStringLiteral("#00ff00"));
     QFile custom(QDir(userDir).filePath(QStringLiteral("custom_test.json")));
-    custom.open(QIODevice::WriteOnly);
-    custom.write(json.toUtf8());
+    check(custom.open(QIODevice::WriteOnly), QStringLiteral("custom theme file opens for writing"));
+    const QByteArray customData = json.toUtf8();
+    check(custom.write(customData) == customData.size(), QStringLiteral("custom theme file is written"));
     custom.close();
 
     check(themes.loadTheme(QStringLiteral("custom_test")), QStringLiteral("load custom user theme"));
@@ -78,8 +79,9 @@ int main(int argc, char *argv[])
     check(themes.availableThemes().size() == 5, QStringLiteral("custom theme listed"));
 
     QFile bad(QDir(userDir).filePath(QStringLiteral("dark.json")));
-    bad.open(QIODevice::WriteOnly);
-    bad.write(QStringLiteral("{ not valid json").toUtf8());
+    check(bad.open(QIODevice::WriteOnly), QStringLiteral("invalid theme file opens for writing"));
+    const QByteArray invalidData = QStringLiteral("{ not valid json").toUtf8();
+    check(bad.write(invalidData) == invalidData.size(), QStringLiteral("invalid theme file is written"));
     bad.close();
     check(themes.loadTheme(QStringLiteral("dark")),
           QStringLiteral("invalid user override falls back to built-in"));
