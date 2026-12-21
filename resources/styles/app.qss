@@ -375,7 +375,7 @@ QTabBar::tab:selected {
 QGroupBox {
     border: 1px solid ${border};
     border-radius: ${radius}px;
-    margin-top: 22px;
+    margin-top: 12px;
     padding-top: 8px;
 }
 QGroupBox::title {

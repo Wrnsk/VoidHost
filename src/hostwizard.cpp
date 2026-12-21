@@ -103,8 +103,6 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
 
     m_advancedGroup = new QGroupBox(tr("Дополнительно"), this);
     m_advancedGroup->setObjectName(QStringLiteral("WizardAdvanced"));
-    m_advancedGroup->setCheckable(true);
-    m_advancedGroup->setChecked(false);
 
     auto *advancedForm = new QFormLayout(m_advancedGroup);
     advancedForm->setContentsMargins(12, 12, 12, 12);
@@ -274,28 +272,28 @@ bool HostWizardDialog::buildConfig(QString *error)
         config.command = programInfo.fileName();
     }
 
-    if (m_advancedGroup->isChecked()) {
-        const QString workingDir = m_workingDirEdit->text().trimmed();
-        if (!workingDir.isEmpty())
-            config.workingDirectory = QDir::fromNativeSeparators(workingDir);
-        if (!QDir(config.resolvedWorkingDirectory()).exists())
-            return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
+    // Advanced fields are always visible: a separate checkbox only added a
+    // click without adding meaning. Empty fields simply mean default values.
+    const QString workingDir = m_workingDirEdit->text().trimmed();
+    if (!workingDir.isEmpty())
+        config.workingDirectory = QDir::fromNativeSeparators(workingDir);
+    if (!QDir(config.resolvedWorkingDirectory()).exists())
+        return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
 
-        config.args += QProcess::splitCommand(m_argsEdit->text());
+    config.args += QProcess::splitCommand(m_argsEdit->text());
 
-        const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
-        for (const QString &rawLine : lines) {
-            const QString line = rawLine.trimmed();
-            if (line.isEmpty())
-                continue;
-            const qsizetype equals = line.indexOf(QLatin1Char('='));
-            if (equals <= 0)
-                return fail(tr("Неверная строка окружения: «%1». Ожидается KEY=VALUE").arg(line));
-            const QString key = line.left(equals).trimmed();
-            if (key.isEmpty())
-                return fail(tr("Пустое имя переменной окружения в строке: «%1»").arg(line));
-            config.env.insert(key, line.mid(equals + 1));
-        }
+    const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.trimmed();
+        if (line.isEmpty())
+            continue;
+        const qsizetype equals = line.indexOf(QLatin1Char('='));
+        if (equals <= 0)
+            return fail(tr("Неверная строка окружения: «%1». Ожидается KEY=VALUE").arg(line));
+        const QString key = line.left(equals).trimmed();
+        if (key.isEmpty())
+            return fail(tr("Пустое имя переменной окружения в строке: «%1»").arg(line));
+        config.env.insert(key, line.mid(equals + 1));
     }
 
     if (m_portCheck->isChecked()) {
