@@ -1,6 +1,7 @@
 #include "hostwizard.h"
 #include "mainwindow.h"
 #include "settingsdialog.h"
+#include "core/autostart.h"
 #include "core/hostconfig.h"
 #include "core/hostprocess.h"
 #include "core/settingsmanager.h"
@@ -92,6 +93,7 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("VoidTest"));
     QCoreApplication::setApplicationName(QStringLiteral("VoidHostUiPreview"));
     QStandardPaths::setTestModeEnabled(true);
+    check(AutoStart::setEnabled(false), QStringLiteral("test autostart registry value is cleared before UI test"));
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     const QString mainShot = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("main.png");
@@ -396,25 +398,40 @@ int main(int argc, char *argv[])
               && hostList->currentItem()->data(Qt::UserRole).toString() == QDir::cleanPath(wizardDir),
           QStringLiteral("wizard host is selected after creation"));
 
-    if (!settingsShot.isEmpty()) {
+    {
         SettingsDialog settingsDialog(&window);
         settingsDialog.setAttribute(Qt::WA_DontShowOnScreen, true);
         settingsDialog.show();
         spin(100);
         auto *box = settingsDialog.findChild<QDialogButtonBox *>();
         check(box != nullptr, QStringLiteral("settings dialog button box exists"));
-        if (box) {
-            QPushButton *applyButton = box->button(QDialogButtonBox::Apply);
-            check(applyButton && applyButton->text() == QStringLiteral("Применить"),
-                  QStringLiteral("settings apply button exists"));
-            if (applyButton) {
+        auto *autoStartCheck = settingsDialog.findChild<QCheckBox *>(QStringLiteral("AutoStartCheckbox"));
+        check(autoStartCheck != nullptr, QStringLiteral("Windows-login autostart checkbox exists"));
+        check(autoStartCheck && !autoStartCheck->isChecked(),
+              QStringLiteral("Windows-login autostart is unchecked initially"));
+        QPushButton *applyButton = box ? box->button(QDialogButtonBox::Apply) : nullptr;
+        check(applyButton && applyButton->text() == QStringLiteral("Применить"),
+              QStringLiteral("settings apply button exists"));
+        if (applyButton) {
+            applyButton->click();
+            spin(50);
+            check(settingsDialog.isVisible(), QStringLiteral("apply does not close the settings dialog"));
+            if (autoStartCheck) {
+                autoStartCheck->setChecked(true);
                 applyButton->click();
                 spin(50);
-                check(settingsDialog.isVisible(), QStringLiteral("apply does not close the settings dialog"));
+                check(AutoStart::isEnabled(),
+                      QStringLiteral("apply registers VoidHost autostart for the current test user"));
+                check(settingsDialog.isVisible(),
+                      QStringLiteral("apply does not close after changing autostart"));
             }
         }
-        settingsDialog.grab().save(settingsShot);
+        if (!settingsShot.isEmpty())
+            settingsDialog.grab().save(settingsShot);
         settingsDialog.close();
+        check(AutoStart::setEnabled(false),
+              QStringLiteral("test autostart registry value is cleaned up after settings dialog"));
+        check(!AutoStart::isEnabled(), QStringLiteral("Windows-login autostart is off after cleanup"));
     }
 
     // --- autoStart when the application opens again ---

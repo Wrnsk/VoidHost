@@ -5,7 +5,7 @@ function(voidhost_add_test name)
     target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(${name} PRIVATE Qt6::Network)
     if(WIN32)
-        target_link_libraries(${name} PRIVATE dwmapi shell32 ole32)
+        target_link_libraries(${name} PRIVATE dwmapi shell32 ole32 advapi32)
     endif()
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
@@ -60,6 +60,16 @@ voidhost_add_test(VoidHostTestWizardScripts
     ${CORE}/hostconfig.cpp ${CORE}/hostconfig.h
 )
 
+voidhost_add_test(VoidHostTestAutoStart
+    test_autostart.cpp
+    ${CORE}/autostart.cpp ${CORE}/autostart.h
+)
+
+voidhost_add_test(VoidHostTestSingleInstance
+    test_singleinstance.cpp
+    ${CORE}/singleinstance.cpp ${CORE}/singleinstance.h
+)
+
 voidhost_add_test(VoidHostTestUiSmoke
     test_ui_smoke.cpp
     ${SRC}/appicon.cpp ${SRC}/appicon.h
@@ -72,6 +82,7 @@ voidhost_add_test(VoidHostTestUiSmoke
     ${CORE}/hostregistry.cpp ${CORE}/hostregistry.h
     ${CORE}/hostprocess.cpp ${CORE}/hostprocess.h
     ${CORE}/hostmanager.cpp ${CORE}/hostmanager.h
+    ${CORE}/autostart.cpp ${CORE}/autostart.h
     ${CMAKE_SOURCE_DIR}/resources/app.qrc
 )
 target_link_libraries(VoidHostTestUiSmoke PRIVATE Qt6::Test)

@@ -38,6 +38,10 @@ qt_add_executable(VoidHost
     src/core/hostmanager.h
     src/core/firstrun.cpp
     src/core/firstrun.h
+    src/core/autostart.cpp
+    src/core/autostart.h
+    src/core/singleinstance.cpp
+    src/core/singleinstance.h
     resources/app.qrc
 )
 
@@ -46,7 +50,7 @@ target_include_directories(VoidHost PRIVATE src)
 target_link_libraries(VoidHost PRIVATE Qt6::Widgets Qt6::Network)
 
 if(WIN32)
-    target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32)
+    target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32 advapi32)
 endif()
 
 include(CTest)

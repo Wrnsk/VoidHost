@@ -1,5 +1,6 @@
 #include "settingsdialog.h"
 
+#include "core/autostart.h"
 #include "core/settingsmanager.h"
 #include "core/thememanager.h"
 
@@ -7,6 +8,7 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSystemTrayIcon>
@@ -87,6 +89,15 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     form->addRow(m_showTrayCheck);
     form->addRow(m_closeToTrayCheck);
 
+    m_autoStartCheck = new QCheckBox(tr("Запускать VoidHost при входе в Windows"), this);
+    m_autoStartCheck->setObjectName(QStringLiteral("AutoStartCheckbox"));
+    m_autoStartCheck->setChecked(AutoStart::isEnabled());
+    m_autoStartCheck->setEnabled(AutoStart::isSupported());
+    m_autoStartCheck->setToolTip(tr("Добавить VoidHost в автозагрузку текущего пользователя Windows. При входе в систему приложение откроется и запустит сервисы с галочкой «Запускать при старте VoidHost»."));
+    if (!AutoStart::isSupported())
+        m_autoStartCheck->setToolTip(tr("Автозапуск при входе в Windows доступен только в Windows"));
+    form->addRow(m_autoStartCheck);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
                                              | QDialogButtonBox::Apply, this);
     QPushButton *okButton = buttons->button(QDialogButtonBox::Ok);
@@ -104,7 +115,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     cancelButton->setDefault(false);
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &SettingsDialog::reject);
-    connect(applyButton, &QPushButton::clicked, this, &SettingsDialog::saveSettings);
+    connect(applyButton, &QPushButton::clicked, this, [this]() { saveSettings(); });
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(20, 20, 20, 20);
@@ -114,9 +125,18 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     layout->addWidget(buttons);
 }
 
-void SettingsDialog::saveSettings()
+bool SettingsDialog::saveSettings()
 {
     SettingsManager &settings = SettingsManager::instance();
+
+    if (m_autoStartCheck->isEnabled() && m_autoStartCheck->isChecked() != AutoStart::isEnabled()) {
+        QString error;
+        if (!AutoStart::setEnabled(m_autoStartCheck->isChecked(), &error)) {
+            QMessageBox::warning(this, tr("Не удалось изменить автозапуск"), error);
+            return false;
+        }
+    }
+
     if (m_themeCombo->currentIndex() >= 0) {
         settings.setValue(SettingsKeys::ThemeName,
                           m_themeCombo->currentData().toString());
@@ -125,10 +145,12 @@ void SettingsDialog::saveSettings()
     if (m_showTrayCheck->isEnabled())
         settings.setValue(SettingsKeys::TrayShowIcon, m_showTrayCheck->isChecked());
     settings.setValue(SettingsKeys::TrayCloseToTray, m_closeToTrayCheck->isChecked());
+    return true;
 }
 
 void SettingsDialog::accept()
 {
-    saveSettings();
+    if (!saveSettings())
+        return;
     QDialog::accept();
 }

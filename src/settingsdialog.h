@@ -16,12 +16,13 @@ public:
     void accept() override;
 
 private:
-    void saveSettings();
+    bool saveSettings();
 
     QComboBox *m_themeCombo = nullptr;
     QCheckBox *m_showLogsCheck = nullptr;
     QCheckBox *m_showTrayCheck = nullptr;
     QCheckBox *m_closeToTrayCheck = nullptr;
+    QCheckBox *m_autoStartCheck = nullptr;
 };
 
 #endif // SETTINGSDIALOG_H
