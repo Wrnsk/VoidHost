@@ -17,6 +17,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QSpinBox>
 #include <QTcpServer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -172,6 +173,18 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     m_argsEdit->setObjectName(QStringLiteral("WizardArgs"));
     m_argsEdit->setPlaceholderText(tr("Например: --port 8080"));
 
+    m_healthUrlEdit = new QLineEdit(m_advancedGroup);
+    m_healthUrlEdit->setObjectName(QStringLiteral("WizardHealthUrl"));
+    m_healthUrlEdit->setPlaceholderText(tr("Например, http://127.0.0.1:8080/health"));
+    m_healthUrlEdit->setToolTip(tr("Если указан, VHost отправляет HTTP GET и ставит «Работает» при коде 200–399. Проверка по порту тогда не используется (порт остаётся для проверки занятости)."));
+
+    m_stopTimeoutSpin = new QSpinBox(m_advancedGroup);
+    m_stopTimeoutSpin->setObjectName(QStringLiteral("WizardStopTimeout"));
+    m_stopTimeoutSpin->setRange(1, 300);
+    m_stopTimeoutSpin->setValue(HostConfig::DefaultStopTimeoutSeconds);
+    m_stopTimeoutSpin->setSuffix(tr(" с"));
+    m_stopTimeoutSpin->setToolTip(tr("Сколько секунд ждать нормальной остановки процесса, прежде чем завершить дерево процессов принудительно."));
+
     m_envEdit = new QPlainTextEdit(m_advancedGroup);
     m_envEdit->setObjectName(QStringLiteral("WizardEnv"));
     m_envEdit->setPlaceholderText(tr("KEY=VALUE — по одной переменной на строку"));
@@ -180,6 +193,8 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     advancedForm->addRow(tr("Рабочая папка:"),
                          makeRow(m_workingDirEdit, workDirectoriesButton, m_advancedGroup));
     advancedForm->addRow(tr("Аргументы запуска:"), m_argsEdit);
+    advancedForm->addRow(tr("Проверка готовности (URL):"), m_healthUrlEdit);
+    advancedForm->addRow(tr("Таймаут остановки:"), m_stopTimeoutSpin);
     advancedForm->addRow(tr("Переменные окружения:"), m_envEdit);
 
     m_hint = new QLabel(tr("host.json будет создан в папке программы. Порт нужен только веб-сервису: VHost проверит, что он свободен, и покажет «Работает», когда сервис начнёт отвечать. Порт программе не передаётся — укажите его в аргументах или настройках сервиса."), this);
@@ -235,6 +250,8 @@ HostWizardDialog::HostWizardDialog(const HostConfig &original, QWidget *parent)
     m_workingDirEdit->setText(workingDir == QLatin1String(".") ? QString() : workingDir);
     m_argsEdit->setText(joinArguments(original.args));
     m_envEdit->setPlainText(environmentText(original.env));
+    m_healthUrlEdit->setText(original.healthUrl);
+    m_stopTimeoutSpin->setValue(original.stopTimeoutSeconds);
     m_autoStartCheck->setChecked(original.autoStart);
     m_portCheck->setChecked(original.port.has_value());
     if (original.port.has_value())
@@ -364,6 +381,13 @@ bool HostWizardDialog::buildConfig(QString *error)
 
     config.args += QProcess::splitCommand(m_argsEdit->text());
 
+    QString healthUrl;
+    QString healthError;
+    if (!HostConfig::normalizeHealthUrl(m_healthUrlEdit->text(), &healthUrl, &healthError))
+        return fail(healthError);
+    config.healthUrl = healthUrl;
+    config.stopTimeoutSeconds = m_stopTimeoutSpin->value();
+
     const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));
     for (const QString &rawLine : lines) {
         const QString line = rawLine.trimmed();
@@ -421,6 +445,13 @@ bool HostWizardDialog::buildEditedConfig(QString *error)
         return fail(tr("Рабочая папка не найдена: %1").arg(config.resolvedWorkingDirectory()));
 
     config.args = QProcess::splitCommand(m_argsEdit->text());
+
+    QString healthUrl;
+    QString healthError;
+    if (!HostConfig::normalizeHealthUrl(m_healthUrlEdit->text(), &healthUrl, &healthError))
+        return fail(healthError);
+    config.healthUrl = healthUrl;
+    config.stopTimeoutSeconds = m_stopTimeoutSpin->value();
 
     config.env.clear();
     const QStringList lines = m_envEdit->toPlainText().split(QLatin1Char('\n'));

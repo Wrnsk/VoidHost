@@ -2,10 +2,14 @@
 
 #include <QDebug>
 #include <QHostAddress>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QProcessEnvironment>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QUrl>
 #include <QVector>
 
 #ifdef Q_OS_WIN
@@ -20,8 +24,8 @@
 
 namespace {
 
-constexpr int kStopGraceMs = 3000;
 constexpr int kPortCheckIntervalMs = 800;
+constexpr int kHealthCheckTimeoutMs = 2000;
 constexpr qsizetype kMaxLogHistory = 5000;
 
 QString decodeProcessOutput(const QByteArray &data)
@@ -56,6 +60,8 @@ HostProcess::HostProcess(const HostConfig &config, QObject *parent)
     , m_portTimer(new QTimer(this))
     , m_stopTimer(new QTimer(this))
     , m_portSocket(new QTcpSocket(this))
+    , m_network(new QNetworkAccessManager(this))
+    , m_healthTimer(new QTimer(this))
 {
     m_process->setProcessChannelMode(QProcess::SeparateChannels);
     m_process->setWorkingDirectory(m_config.resolvedWorkingDirectory());
@@ -100,6 +106,8 @@ HostProcess::HostProcess(const HostConfig &config, QObject *parent)
     connect(m_stopTimer, &QTimer::timeout, this, &HostProcess::onStopTimeout);
     connect(m_portSocket, &QTcpSocket::connected, this, &HostProcess::onPortCheckConnected);
     connect(m_portSocket, &QTcpSocket::errorOccurred, this, &HostProcess::onPortCheckFailed);
+    m_healthTimer->setInterval(kPortCheckIntervalMs);
+    connect(m_healthTimer, &QTimer::timeout, this, &HostProcess::checkHealth);
 }
 
 HostProcess::~HostProcess()
@@ -111,10 +119,17 @@ HostProcess::~HostProcess()
     m_portSocket->disconnect(this);
     m_portTimer->disconnect(this);
     m_stopTimer->disconnect(this);
+    m_healthTimer->disconnect(this);
 
     m_stopTimer->stop();
     m_portTimer->stop();
     m_portSocket->abort();
+    m_healthTimer->stop();
+    if (m_healthReply) {
+        m_healthReply->disconnect(this);
+        m_healthReply->abort();
+        m_healthReply = nullptr;
+    }
 
     if (m_process->state() != QProcess::NotRunning) {
         m_stopRequested = true;
@@ -180,9 +195,7 @@ void HostProcess::start()
     m_lastError.clear();
     m_stopRequested = false;
     m_restartRequested = false;
-    m_portCheckInFlight = false;
-    m_portSocket->abort();
-    m_portTimer->stop();
+    stopReadinessMonitoring();
     m_stopTimer->stop();
 
     if (m_config.port.has_value()) {
@@ -232,7 +245,7 @@ void HostProcess::stopProcess(bool restartAfter)
         return;
 
     m_stopRequested = true;
-    stopPortMonitoring();
+    stopReadinessMonitoring();
     setState(State::Stopping);
     appendLogLine(tr("Остановка процесса…"));
 
@@ -246,7 +259,7 @@ void HostProcess::stopProcess(bool restartAfter)
         m_process->terminate();
 #endif
 
-    m_stopTimer->start(kStopGraceMs);
+    m_stopTimer->start(m_config.stopTimeoutSeconds * 1000);
 }
 
 void HostProcess::onProcessStarted()
@@ -277,7 +290,11 @@ void HostProcess::onProcessStarted()
     if (m_state == State::Stopping)
         return;
 
-    if (m_config.port.has_value()) {
+    if (!m_config.healthUrl.isEmpty()) {
+        setState(State::Starting);
+        m_healthTimer->start();
+        checkHealth();
+    } else if (m_config.port.has_value()) {
         m_portCheckInFlight = false;
         setState(State::Starting);
         m_portTimer->start();
@@ -289,7 +306,7 @@ void HostProcess::onProcessStarted()
 
 void HostProcess::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    stopPortMonitoring();
+    stopReadinessMonitoring();
     m_stopTimer->stop();
 
     consumeOutput(m_stdoutBuffer, m_process->readAllStandardOutput());
@@ -333,7 +350,7 @@ void HostProcess::onProcessError(QProcess::ProcessError error)
     if (error != QProcess::FailedToStart)
         return;
 
-    stopPortMonitoring();
+    stopReadinessMonitoring();
     m_stopTimer->stop();
     m_stopRequested = false;
     m_restartRequested = false;
@@ -378,23 +395,74 @@ void HostProcess::checkPort()
     m_portSocket->connectToHost(QHostAddress::LocalHost, static_cast<quint16>(*m_config.port));
 }
 
+void HostProcess::checkHealth()
+{
+    if (m_state != State::Starting || m_config.healthUrl.isEmpty() || m_healthReply)
+        return;
+
+    QNetworkRequest request{QUrl(m_config.healthUrl)};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setRawHeader("Cache-Control", "no-cache");
+
+    QNetworkReply *reply = m_network->get(request);
+    m_healthReply = reply;
+    QTimer::singleShot(kHealthCheckTimeoutMs, reply, [this, reply]() {
+        if (m_healthReply == reply)
+            reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, &HostProcess::onHealthCheckFinished);
+}
+
+void HostProcess::onHealthCheckFinished()
+{
+    auto *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply)
+        return;
+    if (reply != m_healthReply) {
+        reply->deleteLater();
+        return;
+    }
+    m_healthReply = nullptr;
+    const QNetworkReply::NetworkError networkError = reply->error();
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    reply->deleteLater();
+
+    if (m_state != State::Starting)
+        return;
+
+    if (networkError == QNetworkReply::NoError && status >= 200 && status < 400) {
+        m_healthTimer->stop();
+        setState(State::Running);
+        appendLogLine(tr("Проверка готовности пройдена: HTTP %1").arg(status));
+    }
+}
+
 void HostProcess::onStopTimeout()
 {
     if (m_process->state() == QProcess::NotRunning)
         return;
 
     appendLogLine(tr("Процесс не остановился за %1 с — завершаю принудительно")
-                      .arg(kStopGraceMs / 1000));
+                      .arg(m_config.stopTimeoutSeconds));
     killProcessTree();
     if (m_process->state() != QProcess::NotRunning)
         m_process->waitForFinished(1500);
 }
 
-void HostProcess::stopPortMonitoring()
+void HostProcess::stopReadinessMonitoring()
 {
     m_portTimer->stop();
     m_portSocket->abort();
     m_portCheckInFlight = false;
+    m_healthTimer->stop();
+    if (m_healthReply) {
+        QNetworkReply *reply = m_healthReply;
+        m_healthReply = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+    }
 }
 
 void HostProcess::killProcessTree()

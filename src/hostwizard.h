@@ -11,6 +11,7 @@ class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
+class QSpinBox;
 
 class HostWizardDialog : public QDialog
 {
@@ -46,6 +47,8 @@ private:
     QLineEdit *m_workingDirEdit = nullptr;
     QLineEdit *m_argsEdit = nullptr;
     QPlainTextEdit *m_envEdit = nullptr;
+    QLineEdit *m_healthUrlEdit = nullptr;
+    QSpinBox *m_stopTimeoutSpin = nullptr;
     QLabel *m_hint = nullptr;
     QPushButton *m_okButton = nullptr;
 

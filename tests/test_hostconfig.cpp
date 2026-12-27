@@ -56,6 +56,8 @@ int main(int argc, char *argv[])
         "  \"args\": [\"--port\", \"8080\"],\n"
         "  \"workingDirectory\": \"data\",\n"
         "  \"port\": 8080,\n"
+        "  \"healthUrl\": \"http://127.0.0.1:8080/health\",\n"
+        "  \"stopTimeoutSeconds\": 12,\n"
         "  \"autoStart\": true,\n"
         "  \"env\": {\"VOID_ENV\": \"test\"}\n"
         "}\n");
@@ -70,6 +72,9 @@ int main(int argc, char *argv[])
     check(loaded.args == QStringList({QStringLiteral("--port"), QStringLiteral("8080")}),
           QStringLiteral("args parsed"));
     check(loaded.port.has_value() && *loaded.port == 8080, QStringLiteral("port parsed"));
+    check(loaded.healthUrl == QStringLiteral("http://127.0.0.1:8080/health"),
+          QStringLiteral("healthUrl parsed"));
+    check(loaded.stopTimeoutSeconds == 12, QStringLiteral("stopTimeoutSeconds parsed"));
     check(loaded.autoStart, QStringLiteral("autoStart parsed"));
     check(loaded.env.value(QStringLiteral("VOID_ENV")) == QStringLiteral("test"),
           QStringLiteral("env parsed"));
@@ -87,6 +92,9 @@ int main(int argc, char *argv[])
     check(HostConfig::loadFromFolder(pathCommandDir, &pathCommand, &error),
           QStringLiteral("host without optional fields loads"));
     check(!pathCommand.port.has_value(), QStringLiteral("port is optional"));
+    check(pathCommand.healthUrl.isEmpty(), QStringLiteral("healthUrl is optional"));
+    check(pathCommand.stopTimeoutSeconds == HostConfig::DefaultStopTimeoutSeconds,
+          QStringLiteral("default stop timeout is three seconds"));
     check(pathCommand.resolvedProgram() == QStringLiteral("tool"),
           QStringLiteral("bare command stays on PATH"));
     check(pathCommand.resolvedWorkingDirectory() == QDir::cleanPath(pathCommandDir),
@@ -115,6 +123,22 @@ int main(int argc, char *argv[])
     expectLoadFailure(QStringLiteral("BadEnv"),
                       QByteArrayLiteral("{\"command\":\"x\",\"env\":{\"K\":5}}"),
                       QStringLiteral("строкой"), QStringLiteral("non-string env value rejected"));
+    expectLoadFailure(QStringLiteral("BadHealthUrl"),
+                      QByteArrayLiteral("{\"command\":\"x\",\"healthUrl\":\"ftp://127.0.0.1/health\"}"),
+                      QStringLiteral("http"), QStringLiteral("non-http healthUrl rejected"));
+    expectLoadFailure(QStringLiteral("BadStopTimeout"),
+                      QByteArrayLiteral("{\"command\":\"x\",\"stopTimeoutSeconds\":0}"),
+                      QStringLiteral("stopTimeoutSeconds"), QStringLiteral("out-of-range stop timeout rejected"));
+
+    QString normalizedUrl;
+    QString urlError;
+    check(HostConfig::normalizeHealthUrl(QStringLiteral("  http://127.0.0.1:9000/health  "),
+                                         &normalizedUrl, &urlError)
+              && normalizedUrl == QStringLiteral("http://127.0.0.1:9000/health"),
+          QStringLiteral("healthUrl is trimmed when normalized"));
+    check(!HostConfig::normalizeHealthUrl(QStringLiteral("not a url"), &normalizedUrl, &urlError)
+              && !urlError.isEmpty(),
+          QStringLiteral("malformed healthUrl is rejected"));
 
     const QString saveDir = QDir(temp.path()).filePath(QStringLiteral("SavedHost"));
     QDir().mkpath(saveDir);
@@ -125,6 +149,8 @@ int main(int argc, char *argv[])
     toSave.args = {QStringLiteral("one"), QStringLiteral("two words")};
     toSave.workingDirectory = QStringLiteral(".");
     toSave.port = 9090;
+    toSave.healthUrl = QStringLiteral("http://127.0.0.1:9090/health");
+    toSave.stopTimeoutSeconds = 17;
     toSave.autoStart = true;
     toSave.env.insert(QStringLiteral("KEY"), QStringLiteral("VALUE"));
     QString saveError;
@@ -133,6 +159,8 @@ int main(int argc, char *argv[])
     check(HostConfig::loadFromFolder(saveDir, &reloaded, &error), QStringLiteral("saved host reloads"));
     check(reloaded.name == toSave.name && reloaded.command == toSave.command
               && reloaded.args == toSave.args && reloaded.port == toSave.port
+              && reloaded.healthUrl == toSave.healthUrl
+              && reloaded.stopTimeoutSeconds == toSave.stopTimeoutSeconds
               && reloaded.autoStart == toSave.autoStart && reloaded.env == toSave.env,
           QStringLiteral("saved host round-trips"));
 

@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QSpinBox>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
@@ -131,11 +132,13 @@ int main(int argc, char *argv[])
     auto *portCheck = wizard.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
     auto *portEdit = wizard.findChild<QLineEdit *>(QStringLiteral("WizardPort"));
     auto *autoStartCheck = wizard.findChild<QCheckBox *>(QStringLiteral("WizardAutoStart"));
+    auto *healthUrlEdit = wizard.findChild<QLineEdit *>(QStringLiteral("WizardHealthUrl"));
+    auto *stopTimeoutSpin = wizard.findChild<QSpinBox *>(QStringLiteral("WizardStopTimeout"));
     CHECK(programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit
-              && autoStartCheck,
+              && autoStartCheck && healthUrlEdit && stopTimeoutSpin,
           QStringLiteral("wizard fields found"));
     if (programEdit && nameEdit && advanced && workingDirEdit && argsEdit && envEdit && portCheck && portEdit
-        && autoStartCheck) {
+        && autoStartCheck && healthUrlEdit && stopTimeoutSpin) {
         programEdit->setText(QDir::toNativeSeparators(wizProg));
         CHECK(nameEdit->text() == QStringLiteral("Мой сервис"), QStringLiteral("name is auto-filled from the program file"));
         advanced->setChecked(true);
@@ -145,6 +148,8 @@ int main(int argc, char *argv[])
         portCheck->setChecked(true);
         portEdit->setText(QStringLiteral("8123"));
         autoStartCheck->setChecked(true);
+        healthUrlEdit->setText(QStringLiteral("http://127.0.0.1:8123/health"));
+        stopTimeoutSpin->setValue(7);
         QMetaObject::invokeMethod(&wizard, "accept", Qt::DirectConnection);
         CHECK(wizard.result() == QDialog::Accepted, QStringLiteral("wizard accepts full valid form"));
         const HostConfig cfg = wizard.config();
@@ -157,6 +162,9 @@ int main(int argc, char *argv[])
               QStringLiteral("wizard parses environment lines"));
         CHECK(cfg.port.has_value() && *cfg.port == 8123, QStringLiteral("wizard keeps explicitly entered port"));
         CHECK(cfg.autoStart, QStringLiteral("wizard saves the autoStart checkbox"));
+        CHECK(cfg.healthUrl == QStringLiteral("http://127.0.0.1:8123/health"),
+              QStringLiteral("wizard saves healthUrl"));
+        CHECK(cfg.stopTimeoutSeconds == 7, QStringLiteral("wizard saves stopTimeoutSeconds"));
         CHECK(QDir::cleanPath(cfg.resolvedWorkingDirectory()) == QDir::cleanPath(workDir),
               QStringLiteral("wizard keeps advanced working directory"));
         QString saveError;
@@ -165,6 +173,9 @@ int main(int argc, char *argv[])
         CHECK(HostConfig::loadFromFolder(wizDir, &reloaded, &saveError),
               QStringLiteral("wizard host.json reloads: ") + saveError);
         CHECK(reloaded.autoStart, QStringLiteral("autoStart survives host.json round-trip"));
+        CHECK(reloaded.healthUrl == QStringLiteral("http://127.0.0.1:8123/health")
+                  && reloaded.stopTimeoutSeconds == 7,
+              QStringLiteral("healthUrl and stop timeout survive host.json round-trip"));
     } else {
         QCoreApplication::exit(1);
     }
@@ -200,6 +211,17 @@ int main(int argc, char *argv[])
         QMetaObject::invokeMethod(&emptyName, "accept", Qt::DirectConnection);
         CHECK(text.contains(QStringLiteral("Укажите имя хоста")), QStringLiteral("empty name shows an error"));
         CHECK(emptyName.result() != QDialog::Accepted, QStringLiteral("empty name does not accept the dialog"));
+    }
+
+    {
+        HostWizardDialog badHealth;
+        badHealth.findChild<QLineEdit *>(QStringLiteral("WizardProgram"))->setText(QDir::toNativeSeparators(wizProg));
+        badHealth.findChild<QLineEdit *>(QStringLiteral("WizardHealthUrl"))->setText(QStringLiteral("not a url"));
+        QString text;
+        armMessageBoxHandler(QString(), &text);
+        QMetaObject::invokeMethod(&badHealth, "accept", Qt::DirectConnection);
+        CHECK(text.contains(QStringLiteral("Проверка готовности")), QStringLiteral("bad healthUrl shows a validation error"));
+        CHECK(badHealth.result() != QDialog::Accepted, QStringLiteral("bad healthUrl does not accept the dialog"));
     }
 
     // --- Existing host.json: wizard offers to add it without overwriting ---
@@ -323,6 +345,9 @@ int main(int argc, char *argv[])
         CHECK(roundTripped.port == original.port, QStringLiteral("port survives edit dialog round-trip"));
         CHECK(roundTripped.workingDirectory == QStringLiteral("."),
               QStringLiteral("default working directory survives edit dialog round-trip"));
+        CHECK(roundTripped.healthUrl.isEmpty()
+                  && roundTripped.stopTimeoutSeconds == HostConfig::DefaultStopTimeoutSeconds,
+              QStringLiteral("new optional fields keep defaults after unchanged edit"));
         CHECK(roundTripped.autoStart, QStringLiteral("autoStart is preserved by the editor"));
 
         HostWizardDialog modified(roundTripped);
@@ -333,20 +358,26 @@ int main(int argc, char *argv[])
         auto *editPortCheck = modified.findChild<QCheckBox *>(QStringLiteral("WizardPortCheck"));
         auto *editWorkingDir = modified.findChild<QLineEdit *>(QStringLiteral("WizardWorkingDir"));
         auto *editAutoStart = modified.findChild<QCheckBox *>(QStringLiteral("WizardAutoStart"));
-        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart,
+        auto *editHealthUrl = modified.findChild<QLineEdit *>(QStringLiteral("WizardHealthUrl"));
+        auto *editStopTimeout = modified.findChild<QSpinBox *>(QStringLiteral("WizardStopTimeout"));
+        CHECK(editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart
+                  && editHealthUrl && editStopTimeout,
               QStringLiteral("edit dialog fields found"));
         CHECK(editAutoStart && editAutoStart->isChecked(),
               QStringLiteral("edit dialog reflects the saved autoStart value"));
         CHECK(editWorkingDir && editWorkingDir->text().isEmpty()
                   && editWorkingDir->placeholderText().contains(QStringLiteral("по умолчанию")),
               QStringLiteral("default working directory is shown as a placeholder, not a dot"));
-        if (editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart) {
+        if (editName && editCommand && editArgs && editEnv && editPortCheck && editWorkingDir && editAutoStart
+            && editHealthUrl && editStopTimeout) {
             editName->setText(QStringLiteral("After Edit"));
             editCommand->setText(QCoreApplication::applicationFilePath());
             editArgs->setText(QStringLiteral("--changed one"));
             editEnv->setPlainText(QStringLiteral("NEW=1\nSECOND=two"));
             editPortCheck->setChecked(false);
             editAutoStart->setChecked(false);
+            editHealthUrl->setText(QStringLiteral("http://127.0.0.1:8124/health"));
+            editStopTimeout->setValue(9);
             QMetaObject::invokeMethod(&modified, "accept", Qt::DirectConnection);
             CHECK(modified.result() == QDialog::Accepted, QStringLiteral("edit dialog accepts changed config"));
             HostConfig changed;
@@ -364,6 +395,9 @@ int main(int argc, char *argv[])
             CHECK(changed.workingDirectory == QStringLiteral("."),
                   QStringLiteral("empty working directory field still saves the default '.'"));
             CHECK(!changed.autoStart, QStringLiteral("autoStart can be turned off by editing"));
+            CHECK(changed.healthUrl == QStringLiteral("http://127.0.0.1:8124/health"),
+                  QStringLiteral("healthUrl can be edited"));
+            CHECK(changed.stopTimeoutSeconds == 9, QStringLiteral("stop timeout can be edited"));
 
             const QByteArray savedBytes = readBytes(QDir(editDir).filePath(QStringLiteral("host.json")));
             HostWizardDialog invalidEdit(changed);

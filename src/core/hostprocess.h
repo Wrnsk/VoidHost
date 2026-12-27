@@ -9,6 +9,8 @@
 
 class QTcpSocket;
 class QTimer;
+class QNetworkAccessManager;
+class QNetworkReply;
 
 class HostProcess : public QObject
 {
@@ -48,6 +50,8 @@ private slots:
     void onStandardError();
     void onPortCheckConnected();
     void onPortCheckFailed();
+    void checkHealth();
+    void onHealthCheckFinished();
     void onStopTimeout();
 
 private:
@@ -57,7 +61,7 @@ private:
     void appendLogLine(const QString &line);
     void consumeOutput(QByteArray &buffer, const QByteArray &chunk);
     void flushOutput(QByteArray &buffer);
-    void stopPortMonitoring();
+    void stopReadinessMonitoring();
     void checkPort();
     void killProcessTree();
 
@@ -71,6 +75,9 @@ private:
     QTimer *m_portTimer = nullptr;
     QTimer *m_stopTimer = nullptr;
     QTcpSocket *m_portSocket = nullptr;
+    QNetworkAccessManager *m_network = nullptr;
+    QTimer *m_healthTimer = nullptr;
+    QNetworkReply *m_healthReply = nullptr;
     bool m_portCheckInFlight = false;
     bool m_stopRequested = false;
     bool m_restartRequested = false;
@@ -81,4 +88,3 @@ private:
 };
 
 #endif // HOSTPROCESS_H
-

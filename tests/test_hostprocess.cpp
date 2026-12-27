@@ -10,6 +10,7 @@
 #include <QHostAddress>
 #include <QProcess>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -94,6 +95,16 @@ static HostConfig makeConfig(const QString &folder, const QString &command, cons
     return config;
 }
 
+static quint16 freeLocalPort()
+{
+    QTcpServer probe;
+    if (!probe.listen(QHostAddress::LocalHost, 0))
+        return 0;
+    const quint16 port = probe.serverPort();
+    probe.close();
+    return port;
+}
+
 int main(int argc, char *argv[])
 {
     qInstallMessageHandler(messageHandler);
@@ -141,6 +152,28 @@ int main(int argc, char *argv[])
         QTcpServer server;
         if (!server.listen(QHostAddress::LocalHost, static_cast<quint16>(arguments.at(2).toUShort())))
             return 2;
+        QTimer::singleShot(600000, &app, &QCoreApplication::quit);
+        return app.exec();
+    }
+    if (arguments.size() >= 3 && arguments.at(1) == QStringLiteral("--http-serve")) {
+        QTcpServer server;
+        if (!server.listen(QHostAddress::LocalHost, static_cast<quint16>(arguments.at(2).toUShort())))
+            return 2;
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [&server]() {
+            while (QTcpSocket *socket = server.nextPendingConnection()) {
+                QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket]() {
+                    const QByteArray request = socket->readAll();
+                    if (!request.contains("\r\n\r\n"))
+                        return;
+                    const QByteArray body = QByteArrayLiteral("ok");
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "
+                                  + QByteArray::number(body.size())
+                                  + "\r\nConnection: close\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
         QTimer::singleShot(600000, &app, &QCoreApplication::quit);
         return app.exec();
     }
@@ -237,6 +270,73 @@ int main(int argc, char *argv[])
               QStringLiteral("listening port turns Starting into Running"));
         process.stop();
         check(waitFor([&]() { return !process.isActive(); }), QStringLiteral("port host stops"));
+    }
+
+    // 5b. healthUrl uses an HTTP readiness check instead of TCP port polling.
+    {
+        const quint16 httpPort = freeLocalPort();
+        check(httpPort > 0, QStringLiteral("free HTTP port found"));
+        HostConfig config = makeConfig(temp.path(), QCoreApplication::applicationFilePath(),
+                                       {QStringLiteral("--http-serve"), QString::number(httpPort)});
+        config.port = static_cast<int>(httpPort);
+        config.healthUrl = QStringLiteral("http://127.0.0.1:%1/health").arg(httpPort);
+        HostProcess process(config);
+        QStringList logs;
+        QObject::connect(&process, &HostProcess::logLine,
+                         [&logs](const QString &line) { logs << line; });
+        process.start();
+        check(waitFor([&]() { return process.state() == HostProcess::State::Running; }, 15000),
+              QStringLiteral("HTTP 200 at healthUrl turns Starting into Running"));
+        check(logs.contains(QStringLiteral("Проверка готовности пройдена: HTTP 200")),
+              QStringLiteral("successful HTTP health check is logged"));
+        process.stop();
+        check(waitFor([&]() { return !process.isActive(); }, 10000),
+              QStringLiteral("HTTP-health host stops"));
+    }
+
+    // 5c. A TCP listener that does not answer HTTP does not satisfy healthUrl.
+    {
+        const quint16 rawPort = freeLocalPort();
+        HostConfig config = makeConfig(temp.path(), QCoreApplication::applicationFilePath(),
+                                       {QStringLiteral("--serve"), QString::number(rawPort)});
+        config.healthUrl = QStringLiteral("http://127.0.0.1:%1/health").arg(rawPort);
+        config.stopTimeoutSeconds = 1;
+        HostProcess process(config);
+        process.start();
+        check(waitFor([&]() { return process.state() == HostProcess::State::Starting; }, 5000),
+              QStringLiteral("healthUrl host enters Starting"));
+        waitFor([]() { return false; }, 3000);
+        check(process.state() == HostProcess::State::Starting,
+              QStringLiteral("plain TCP listener does not satisfy an HTTP healthUrl"));
+        process.stop();
+        check(waitFor([&]() { return !process.isActive(); }, 5000),
+              QStringLiteral("host with unanswered healthUrl stops"));
+    }
+
+    // 5d. stopTimeoutSeconds controls the graceful shutdown grace period.
+    {
+        HostConfig config = makeConfig(temp.path(), QStringLiteral("ping"),
+                                       {QStringLiteral("-n"), QStringLiteral("60"), QStringLiteral("127.0.0.1")});
+        config.stopTimeoutSeconds = 1;
+        HostProcess process(config);
+        QStringList logs;
+        QObject::connect(&process, &HostProcess::logLine,
+                         [&logs](const QString &line) { logs << line; });
+        process.start();
+        check(waitFor([&]() { return process.state() == HostProcess::State::Running; }, 8000),
+              QStringLiteral("host with custom stop timeout runs"));
+        process.stop();
+        check(waitFor([&]() { return !process.isActive(); }, 5000),
+              QStringLiteral("host with custom stop timeout stops"));
+        bool hasTimeoutMessage = false;
+        for (const QString &line : logs) {
+            if (line.contains(QStringLiteral("за 1 с"))) {
+                hasTimeoutMessage = true;
+                break;
+            }
+        }
+        check(hasTimeoutMessage,
+              QStringLiteral("configured one-second stop timeout is used in the log"));
     }
 
     // 6. Restart produces a new process.
