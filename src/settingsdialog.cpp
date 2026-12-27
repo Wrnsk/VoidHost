@@ -133,6 +133,7 @@ bool SettingsDialog::saveSettings()
         QString error;
         if (!AutoStart::setEnabled(m_autoStartCheck->isChecked(), &error)) {
             QMessageBox::warning(this, tr("Не удалось изменить автозапуск"), error);
+            m_autoStartCheck->setChecked(AutoStart::isEnabled());
             return false;
         }
     }

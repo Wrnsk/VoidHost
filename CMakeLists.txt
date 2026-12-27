@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 
+# CMake 4.0.x cannot parse localized MSVC /showIncludes output (for example
+# Russian), so changed headers do not trigger object rebuilds. The legacy
+# CMake dependency scanner works with the same compiler reliably.
+set(CMAKE_DEPENDS_USE_COMPILER FALSE)
+
 project(VoidHost VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
