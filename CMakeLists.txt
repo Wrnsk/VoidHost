@@ -55,7 +55,7 @@ target_include_directories(VoidHost PRIVATE src)
 target_link_libraries(VoidHost PRIVATE Qt6::Widgets Qt6::Network)
 
 if(WIN32)
-    target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32 advapi32)
+    target_link_libraries(VoidHost PRIVATE dwmapi shell32 ole32 advapi32 uuid)
 endif()
 
 include(CTest)

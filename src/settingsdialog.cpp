@@ -93,7 +93,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     m_autoStartCheck->setObjectName(QStringLiteral("AutoStartCheckbox"));
     m_autoStartCheck->setChecked(AutoStart::isEnabled());
     m_autoStartCheck->setEnabled(AutoStart::isSupported());
-    m_autoStartCheck->setToolTip(tr("Добавить VoidHost в автозагрузку текущего пользователя Windows. При входе в систему приложение откроется и запустит сервисы с галочкой «Запускать при старте VoidHost»."));
+    m_autoStartCheck->setToolTip(tr("Добавить VoidHost в автозагрузку текущего пользователя Windows. Если запись в реестр недоступна, используется ярлык в папке автозагрузки. При входе в систему приложение откроется и запустит сервисы с галочкой «Запускать при старте VoidHost»."));
     if (!AutoStart::isSupported())
         m_autoStartCheck->setToolTip(tr("Автозапуск при входе в Windows доступен только в Windows"));
     form->addRow(m_autoStartCheck);

@@ -5,7 +5,7 @@ function(voidhost_add_test name)
     target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(${name} PRIVATE Qt6::Network)
     if(WIN32)
-        target_link_libraries(${name} PRIVATE dwmapi shell32 ole32 advapi32)
+        target_link_libraries(${name} PRIVATE dwmapi shell32 ole32 advapi32 uuid)
     endif()
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
