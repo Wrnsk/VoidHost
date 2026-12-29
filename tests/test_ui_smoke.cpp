@@ -434,6 +434,16 @@ int main(int argc, char *argv[])
         check(!AutoStart::isEnabled(), QStringLiteral("Windows-login autostart is off after cleanup"));
     }
 
+    // Startup-folder fallback must also work in a QApplication (COM) context.
+    {
+        QString startupError;
+        check(AutoStart::setStartupFolderEntry(true, &startupError),
+              QStringLiteral("Startup-folder shortcut can be created from the GUI process: ") + startupError);
+        check(AutoStart::isEnabled(), QStringLiteral("Startup-folder shortcut enables autostart in the GUI process"));
+        check(AutoStart::setEnabled(false), QStringLiteral("cleanup removes the GUI-process Startup shortcut"));
+        check(!AutoStart::isEnabled(), QStringLiteral("autostart is disabled after GUI-process shortcut cleanup"));
+    }
+
     // --- autoStart when the application opens again ---
     {
         const QString autoFolder = QDir(temp.path()).filePath(QStringLiteral("VoidCRM"));
