@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.21)
 # CMake dependency scanner works with the same compiler reliably.
 set(CMAKE_DEPENDS_USE_COMPILER FALSE)
 
-project(VoidHost VERSION 0.2.0 LANGUAGES CXX)
+project(VoidHost VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
