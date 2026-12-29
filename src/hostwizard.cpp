@@ -185,7 +185,7 @@ HostWizardDialog::HostWizardDialog(QWidget *parent)
     m_stopTimeoutSpin->setSuffix(tr(" с"));
     m_stopTimeoutSpin->setToolTip(tr("Сколько секунд ждать нормальной остановки процесса, прежде чем завершить дерево процессов принудительно."));
     if (QLineEdit *editor = m_stopTimeoutSpin->findChild<QLineEdit *>(QStringLiteral("qt_spinbox_lineedit")))
-        editor->setTextMargins(4, 0, 0, 0);
+        editor->setTextMargins(8, 0, 0, 0);
 
     m_envEdit = new QPlainTextEdit(m_advancedGroup);
     m_envEdit->setObjectName(QStringLiteral("WizardEnv"));
