@@ -176,7 +176,11 @@ qint64 HostProcess::pid() const
 
 bool HostProcess::isActive() const
 {
-    return m_process->state() != QProcess::NotRunning;
+    // State::Starting is announced before QProcess::start() flips QProcess to
+    // Starting. The UI calls isActive() from the stateChanged handler; the
+    // transient false there used to leave Stop disabled while healthUrl waited.
+    return m_state == State::Starting || m_state == State::Stopping
+        || m_process->state() != QProcess::NotRunning;
 }
 
 void HostProcess::start()

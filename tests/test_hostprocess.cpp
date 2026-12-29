@@ -294,12 +294,74 @@ int main(int argc, char *argv[])
               QStringLiteral("HTTP-health host stops"));
     }
 
+
+    // 5b2. HTTP polling stops once the host has reached Running.
+    {
+        const quint16 healthPort = freeLocalPort();
+        QTcpServer healthServer;
+        check(healthServer.listen(QHostAddress::LocalHost, healthPort),
+              QStringLiteral("in-process HTTP health server listens"));
+        int healthRequests = 0;
+        QObject::connect(&healthServer, &QTcpServer::newConnection, &healthServer, [&healthServer, &healthRequests]() {
+            while (QTcpSocket *socket = healthServer.nextPendingConnection()) {
+                QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, &healthRequests]() {
+                    if (socket->property("answered").toBool())
+                        return;
+                    const QByteArray request = socket->property("request").toByteArray() + socket->readAll();
+                    socket->setProperty("request", request);
+                    if (!request.contains("\r\n\r\n"))
+                        return;
+                    socket->setProperty("answered", true);
+                    ++healthRequests;
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                });
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+        HostConfig config = makeConfig(temp.path(), QStringLiteral("ping"),
+                                       {QStringLiteral("-n"), QStringLiteral("60"), QStringLiteral("127.0.0.1")});
+        config.healthUrl = QStringLiteral("http://127.0.0.1:%1/health").arg(healthPort);
+        HostProcess process(config);
+        process.start();
+        check(waitFor([&]() { return process.state() == HostProcess::State::Running; }, 10000),
+              QStringLiteral("in-process HTTP health server brings host to Running"));
+        const int requestsAtRunning = healthRequests;
+        check(requestsAtRunning >= 1, QStringLiteral("health endpoint received at least one request"));
+        waitFor([]() { return false; }, 1500);
+        check(healthRequests == requestsAtRunning,
+              QStringLiteral("HTTP health polling stops after the host reaches Running"));
+        process.stop();
+        check(waitFor([&]() { return !process.isActive(); }, 5000),
+              QStringLiteral("host with in-process health server stops"));
+    }
+
+    // 5c2. Pre-start busy-port check still applies when healthUrl is configured.
+    {
+        const quint16 busyPort = freeLocalPort();
+        QTcpServer blocker;
+        check(blocker.listen(QHostAddress::LocalHost, busyPort), QStringLiteral("blocker holds the healthUrl port"));
+        HostConfig config = makeConfig(temp.path(), QCoreApplication::applicationFilePath(),
+                                       {QStringLiteral("--http-serve"), QString::number(busyPort)});
+        config.port = static_cast<int>(busyPort);
+        config.healthUrl = QStringLiteral("http://127.0.0.1:%1/health").arg(busyPort);
+        HostProcess process(config);
+        process.start();
+        check(process.state() == HostProcess::State::Error,
+              QStringLiteral("busy port is still rejected before starting a healthUrl host"));
+        check(process.lastError().contains(QString::number(busyPort)),
+              QStringLiteral("busy-port error still names the port with healthUrl"));
+        check(!process.isActive(), QStringLiteral("no process is spawned when the healthUrl port is busy"));
+        blocker.close();
+    }
+
     // 5c. A TCP listener that does not answer HTTP does not satisfy healthUrl.
     {
         const quint16 rawPort = freeLocalPort();
         HostConfig config = makeConfig(temp.path(), QCoreApplication::applicationFilePath(),
                                        {QStringLiteral("--serve"), QString::number(rawPort)});
         config.healthUrl = QStringLiteral("http://127.0.0.1:%1/health").arg(rawPort);
+        config.port = static_cast<int>(rawPort);
         config.stopTimeoutSeconds = 1;
         HostProcess process(config);
         process.start();
@@ -307,7 +369,7 @@ int main(int argc, char *argv[])
               QStringLiteral("healthUrl host enters Starting"));
         waitFor([]() { return false; }, 3000);
         check(process.state() == HostProcess::State::Starting,
-              QStringLiteral("plain TCP listener does not satisfy an HTTP healthUrl"));
+              QStringLiteral("plain TCP listener does not satisfy an HTTP healthUrl even when port is configured"));
         process.stop();
         check(waitFor([&]() { return !process.isActive(); }, 5000),
               QStringLiteral("host with unanswered healthUrl stops"));
@@ -337,6 +399,35 @@ int main(int argc, char *argv[])
         }
         check(hasTimeoutMessage,
               QStringLiteral("configured one-second stop timeout is used in the log"));
+    }
+
+
+    // 5e. TLS healthUrl against a plain HTTP server: host stays Starting, but Stop must still work.
+    {
+        const quint16 httpsPort = freeLocalPort();
+        HostConfig config = makeConfig(temp.path(), QCoreApplication::applicationFilePath(),
+                                       {QStringLiteral("--http-serve"), QString::number(httpsPort)});
+        config.healthUrl = QStringLiteral("https://127.0.0.1:%1/health").arg(httpsPort);
+        config.stopTimeoutSeconds = 1;
+        HostProcess process(config);
+        bool activeAtStartingSignal = false;
+        QObject::connect(&process, &HostProcess::stateChanged, [&](HostProcess::State state) {
+            if (state == HostProcess::State::Starting)
+                activeAtStartingSignal = process.isActive();
+        });
+        process.start();
+        check(activeAtStartingSignal,
+              QStringLiteral("isActive is true when Starting is announced (UI keeps Stop enabled)"));
+        check(waitFor([&]() { return process.state() == HostProcess::State::Starting; }, 5000),
+              QStringLiteral("HTTPS-on-HTTP healthUrl host enters Starting"));
+        waitFor([]() { return false; }, 2500);
+        check(process.state() == HostProcess::State::Starting,
+              QStringLiteral("HTTPS healthUrl on plain HTTP stays Starting"));
+        process.stop();
+        check(waitFor([&]() { return !process.isActive(); }, 5000),
+              QStringLiteral("host stuck in Starting with HTTPS healthUrl can be stopped"));
+        check(process.state() == HostProcess::State::Stopped,
+              QStringLiteral("host reaches Stopped after stopping from Starting with healthUrl"));
     }
 
     // 6. Restart produces a new process.
