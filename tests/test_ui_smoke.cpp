@@ -197,6 +197,20 @@ int main(int argc, char *argv[])
     check(logPanel && logPanel->isVisible(), QStringLiteral("logs panel shows after enabling the setting"));
     check(showLogsAction && showLogsAction->isChecked(),
           QStringLiteral("logs action follows the setting"));
+    {
+        MainWindow logsOnStart;
+        logsOnStart.setAttribute(Qt::WA_DontShowOnScreen, true);
+        logsOnStart.resize(1200, 760);
+        logsOnStart.show();
+        spin(100);
+        auto *startupLogPanel = logsOnStart.findChild<QFrame *>(QStringLiteral("LogPanel"));
+        check(startupLogPanel && startupLogPanel->isVisible(),
+              QStringLiteral("logs panel is visible on a new window when ShowLogs is enabled"));
+        logsOnStart.close();
+        spin(30);
+    }
+    check(logPanel && logPanel->isVisible(), QStringLiteral("original window still has logs panel visible"));
+
     if (showLogsAction)
         showLogsAction->trigger();
     spin(50);
