@@ -16,7 +16,7 @@ int main(int argc, char *argv[])
 
     QCoreApplication::setOrganizationName(QStringLiteral("Void"));
     QCoreApplication::setApplicationName(QStringLiteral("VoidHost"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("0.3.1"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("0.4.0"));
 
     SingleInstance singleInstance(QStringLiteral("VoidHost.SingleInstance"));
     const SingleInstance::AcquireResult instanceResult = singleInstance.tryBecomePrimary();
