@@ -24,6 +24,7 @@
 #include <QIcon>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
@@ -389,6 +390,37 @@ void MainWindow::createCentralContent()
     auto *logLabel = new QLabel(tr("Логи"), m_logPanel);
     logLabel->setObjectName(QStringLiteral("SectionLabel"));
 
+    auto *logHeader = new QHBoxLayout;
+    logHeader->setSpacing(8);
+    logHeader->addWidget(logLabel);
+    logHeader->addStretch();
+    m_logFilterEdit = new QLineEdit(m_logPanel);
+    m_logFilterEdit->setObjectName(QStringLiteral("LogFilter"));
+    m_logFilterEdit->setPlaceholderText(tr("Фильтр логов…"));
+    m_logFilterEdit->setClearButtonEnabled(true);
+    m_logFilterEdit->setMaximumWidth(240);
+    m_logFilterEdit->setToolTip(tr("Показывать только строки с этим текстом (без учёта регистра)"));
+    connect(m_logFilterEdit, &QLineEdit::textChanged, this, [this](const QString &) { updateLogView(); });
+
+    auto *logCopyButton = new QPushButton(tr("Копировать"), m_logPanel);
+    logCopyButton->setObjectName(QStringLiteral("LogCopyButton"));
+    logCopyButton->setAutoDefault(false);
+    logCopyButton->setToolTip(tr("Скопировать видимые строки логов в буфер обмена"));
+    connect(logCopyButton, &QPushButton::clicked, this, [this]() {
+        m_logConsole->selectAll();
+        m_logConsole->copy();
+    });
+
+    auto *logSaveButton = new QPushButton(tr("Сохранить…"), m_logPanel);
+    logSaveButton->setObjectName(QStringLiteral("LogSaveButton"));
+    logSaveButton->setAutoDefault(false);
+    logSaveButton->setToolTip(tr("Сохранить все логи выбранного хоста в текстовый файл"));
+    connect(logSaveButton, &QPushButton::clicked, this, &MainWindow::saveSelectedHostLogs);
+
+    logHeader->addWidget(m_logFilterEdit);
+    logHeader->addWidget(logCopyButton);
+    logHeader->addWidget(logSaveButton);
+
     m_logConsole = new QPlainTextEdit(m_logPanel);
     m_logConsole->setObjectName(QStringLiteral("LogConsole"));
     m_logConsole->setReadOnly(true);
@@ -397,7 +429,7 @@ void MainWindow::createCentralContent()
     m_logConsole->setPlaceholderText(tr("Здесь будут логи выбранного хоста"));
     m_logConsole->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
 
-    logLayout->addWidget(logLabel);
+    logLayout->addLayout(logHeader);
     logLayout->addWidget(m_logConsole, 1);
 
     m_rightSplitter->addWidget(m_detailStack);
@@ -669,7 +701,17 @@ void MainWindow::onHostLogLine(const QString &folderPath, const QString &line)
     if (folderPath != m_selectedFolder)
         return;
 
-    m_logConsole->appendPlainText(line);
+    const HostManager::Entry *entry = entryForFolder(folderPath);
+    if (!entry || !entry->valid || !entry->process)
+        return;
+    const QList<HostLogEntry> entries = entry->process->logEntries();
+    if (entries.isEmpty() || entries.last().text != line)
+        return;
+    const HostLogEntry &logEntry = entries.last();
+    const QString filter = m_logFilterEdit->text().trimmed();
+    if (!filter.isEmpty() && !logEntry.formattedText().contains(filter, Qt::CaseInsensitive))
+        return;
+    m_logConsole->appendPlainText(logEntry.formattedText());
     QScrollBar *scrollBar = m_logConsole->verticalScrollBar();
     scrollBar->setValue(scrollBar->maximum());
 }
@@ -804,12 +846,35 @@ void MainWindow::updateLogView()
     }
 
     if (entry->valid && entry->process) {
-        m_logConsole->setPlainText(entry->process->logHistory().join(QLatin1Char('\n')));
+        const QString filter = m_logFilterEdit->text().trimmed();
+        QStringList lines;
+        for (const HostLogEntry &logEntry : entry->process->logEntries()) {
+            if (filter.isEmpty() || logEntry.formattedText().contains(filter, Qt::CaseInsensitive))
+                lines.append(logEntry.formattedText());
+        }
+        m_logConsole->setPlainText(lines.join(QLatin1Char('\n')));
         QScrollBar *scrollBar = m_logConsole->verticalScrollBar();
         scrollBar->setValue(scrollBar->maximum());
     } else {
         m_logConsole->clear();
     }
+}
+
+void MainWindow::saveSelectedHostLogs()
+{
+    const HostManager::Entry *entry = entryForFolder(m_selectedFolder);
+    if (!entry || !entry->valid || !entry->process)
+        return;
+
+    const QString initial = QDir(QDir::homePath()).filePath(QStringLiteral("VoidHost-logs.txt"));
+    const QString filePath = QFileDialog::getSaveFileName(
+        this, tr("Сохранить логи"), initial, tr("Текстовые файлы (*.txt);;Все файлы (*)"));
+    if (filePath.isEmpty())
+        return;
+
+    QString error;
+    if (!entry->process->saveLogs(filePath, &error))
+        QMessageBox::warning(this, tr("Не удалось сохранить логи"), error);
 }
 
 QIcon MainWindow::dotIcon(const QColor &color) const

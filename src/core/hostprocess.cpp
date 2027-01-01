@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcessEnvironment>
+#include <QSaveFile>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
@@ -313,10 +314,10 @@ void HostProcess::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatu
     stopReadinessMonitoring();
     m_stopTimer->stop();
 
-    consumeOutput(m_stdoutBuffer, m_process->readAllStandardOutput());
-    consumeOutput(m_stderrBuffer, m_process->readAllStandardError());
-    flushOutput(m_stdoutBuffer);
-    flushOutput(m_stderrBuffer);
+    consumeOutput(m_stdoutBuffer, m_process->readAllStandardOutput(), false);
+    consumeOutput(m_stderrBuffer, m_process->readAllStandardError(), true);
+    flushOutput(m_stdoutBuffer, false);
+    flushOutput(m_stderrBuffer, true);
 
     appendLogLine(tr("Процесс завершён (код возврата: %1)").arg(exitCode));
 
@@ -363,12 +364,12 @@ void HostProcess::onProcessError(QProcess::ProcessError error)
 
 void HostProcess::onStandardOutput()
 {
-    consumeOutput(m_stdoutBuffer, m_process->readAllStandardOutput());
+    consumeOutput(m_stdoutBuffer, m_process->readAllStandardOutput(), false);
 }
 
 void HostProcess::onStandardError()
 {
-    consumeOutput(m_stderrBuffer, m_process->readAllStandardError());
+    consumeOutput(m_stderrBuffer, m_process->readAllStandardError(), true);
 }
 
 void HostProcess::onPortCheckConnected()
@@ -518,15 +519,51 @@ void HostProcess::fail(const QString &message)
     }
 }
 
-void HostProcess::appendLogLine(const QString &line)
+QStringList HostProcess::logHistory() const
 {
-    m_logHistory.append(line);
-    if (m_logHistory.size() > kMaxLogHistory)
-        m_logHistory.removeFirst();
+    QStringList result;
+    result.reserve(m_logEntries.size());
+    for (const HostLogEntry &entry : m_logEntries)
+        result.append(entry.text);
+    return result;
+}
+
+bool HostProcess::saveLogs(const QString &filePath, QString *error) const
+{
+    if (error)
+        error->clear();
+    QSaveFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (error)
+            *error = tr("Не удалось открыть %1 для записи: %2").arg(filePath, file.errorString());
+        return false;
+    }
+    QByteArray data;
+    for (const HostLogEntry &entry : m_logEntries)
+        data += entry.formattedText().toUtf8() + '\n';
+    if (file.write(data) != data.size()) {
+        file.cancelWriting();
+        if (error)
+            *error = tr("Не удалось записать %1").arg(filePath);
+        return false;
+    }
+    if (!file.commit()) {
+        if (error)
+            *error = tr("Не удалось сохранить %1: %2").arg(filePath, file.errorString());
+        return false;
+    }
+    return true;
+}
+
+void HostProcess::appendLogLine(const QString &line, bool isStderr)
+{
+    m_logEntries.append(HostLogEntry{QDateTime::currentDateTime(), line, isStderr});
+    if (m_logEntries.size() > kMaxLogHistory)
+        m_logEntries.removeFirst();
     emit logLine(line);
 }
 
-void HostProcess::consumeOutput(QByteArray &buffer, const QByteArray &chunk)
+void HostProcess::consumeOutput(QByteArray &buffer, const QByteArray &chunk, bool isStderr)
 {
     buffer.append(chunk);
     int newline = -1;
@@ -535,11 +572,11 @@ void HostProcess::consumeOutput(QByteArray &buffer, const QByteArray &chunk)
         buffer.remove(0, newline + 1);
         if (line.endsWith('\r'))
             line.chop(1);
-        appendLogLine(decodeProcessOutput(line));
+        appendLogLine(decodeProcessOutput(line), isStderr);
     }
 }
 
-void HostProcess::flushOutput(QByteArray &buffer)
+void HostProcess::flushOutput(QByteArray &buffer, bool isStderr)
 {
     if (buffer.isEmpty())
         return;
@@ -547,5 +584,5 @@ void HostProcess::flushOutput(QByteArray &buffer)
     buffer.clear();
     if (line.endsWith('\r'))
         line.chop(1);
-    appendLogLine(decodeProcessOutput(line));
+    appendLogLine(decodeProcessOutput(line), isStderr);
 }

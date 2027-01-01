@@ -268,6 +268,25 @@ int main(int argc, char *argv[])
               QStringLiteral("list shows Running after start"));
         check(logConsole && logConsole->toPlainText().contains(QStringLiteral("Процесс запущен")),
               QStringLiteral("system log line is visible in the console"));
+        check(logConsole && logConsole->toPlainText().contains(QStringLiteral("] Процесс запущен")),
+              QStringLiteral("log lines carry a timestamp prefix"));
+        auto *logFilter = window.findChild<QLineEdit *>(QStringLiteral("LogFilter"));
+        auto *logCopyButton = window.findChild<QPushButton *>(QStringLiteral("LogCopyButton"));
+        auto *logSaveButton = window.findChild<QPushButton *>(QStringLiteral("LogSaveButton"));
+        check(logFilter != nullptr, QStringLiteral("log filter field exists"));
+        check(logCopyButton != nullptr, QStringLiteral("log copy button exists"));
+        check(logSaveButton != nullptr, QStringLiteral("log save button exists"));
+        if (logFilter) {
+            logFilter->setText(QStringLiteral("Процесс запущен"));
+            spin(50);
+            check(logConsole->toPlainText().contains(QStringLiteral("Процесс запущен"))
+                      && !logConsole->toPlainText().contains(QStringLiteral("Сервис отвечает")),
+                  QStringLiteral("log filter shows matching lines only"));
+            logFilter->clear();
+            spin(50);
+            check(logConsole->toPlainText().contains(QStringLiteral("Сервис отвечает")),
+                  QStringLiteral("clearing the log filter restores all lines"));
+        }
 
         if (!logsShot.isEmpty()) {
             SettingsManager::instance().setValue(SettingsKeys::ShowLogs, true);

@@ -5,12 +5,28 @@
 
 #include <QObject>
 #include <QProcess>
+#include <QDateTime>
+#include <QList>
 #include <QStringList>
 
 class QTcpSocket;
 class QTimer;
 class QNetworkAccessManager;
 class QNetworkReply;
+
+struct HostLogEntry
+{
+    QDateTime timestamp;
+    QString text;
+    bool isStderr = false;
+
+    QString formattedText() const
+    {
+        return QStringLiteral("[%1] %2%3")
+            .arg(timestamp.toString(QStringLiteral("HH:mm:ss")),
+                 isStderr ? QStringLiteral("[stderr] ") : QString(), text);
+    }
+};
 
 class HostProcess : public QObject
 {
@@ -28,7 +44,9 @@ public:
     QString lastError() const { return m_lastError; }
     qint64 pid() const;
     bool isActive() const;
-    QStringList logHistory() const { return m_logHistory; }
+    QStringList logHistory() const;
+    QList<HostLogEntry> logEntries() const { return m_logEntries; }
+    bool saveLogs(const QString &filePath, QString *error = nullptr) const;
 
     static QString stateText(State state);
 
@@ -58,9 +76,9 @@ private:
     void stopProcess(bool restartAfter);
     void setState(State state);
     void fail(const QString &message);
-    void appendLogLine(const QString &line);
-    void consumeOutput(QByteArray &buffer, const QByteArray &chunk);
-    void flushOutput(QByteArray &buffer);
+    void appendLogLine(const QString &line, bool isStderr = false);
+    void consumeOutput(QByteArray &buffer, const QByteArray &chunk, bool isStderr = false);
+    void flushOutput(QByteArray &buffer, bool isStderr = false);
     void stopReadinessMonitoring();
     void checkPort();
     void killProcessTree();
@@ -69,7 +87,7 @@ private:
     QProcess *m_process = nullptr;
     State m_state = State::Stopped;
     QString m_lastError;
-    QStringList m_logHistory;
+    QList<HostLogEntry> m_logEntries;
     QByteArray m_stdoutBuffer;
     QByteArray m_stderrBuffer;
     QTimer *m_portTimer = nullptr;

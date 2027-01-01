@@ -11,6 +11,7 @@ class QCloseEvent;
 class QFrame;
 class QIcon;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
 class QMenu;
@@ -42,6 +43,7 @@ private slots:
     void restartSelectedHost();
     void editSelectedHost();
     void openSelectedHostFolder();
+    void saveSelectedHostLogs();
     void onHostsChanged();
     void onHostStateChanged(const QString &folderPath, HostProcess::State state);
     void onHostLogLine(const QString &folderPath, const QString &line);
@@ -92,6 +94,7 @@ private:
     QPushButton *m_removeButton = nullptr;
     QPushButton *m_openFolderButton = nullptr;
     QPlainTextEdit *m_logConsole = nullptr;
+    QLineEdit *m_logFilterEdit = nullptr;
     QFrame *m_logPanel = nullptr;
     QAction *m_showLogsAction = nullptr;
     QSplitter *m_mainSplitter = nullptr;

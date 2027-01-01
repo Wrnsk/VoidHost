@@ -199,6 +199,40 @@ int main(int argc, char *argv[])
         check(process.lastError().isEmpty(), QStringLiteral("no error after clean exit"));
     }
 
+
+    // 1b. Log entries carry timestamps and a stderr flag; logs can be saved to a file.
+    {
+        HostProcess process(makeConfig(temp.path(), QStringLiteral("cmd"),
+                                      {QStringLiteral("/c"), QStringLiteral("echo out-line & echo err-line 1>&2")}));
+        process.start();
+        check(waitFor([&]() { return process.state() == HostProcess::State::Stopped; }),
+              QStringLiteral("logging test process finishes"));
+        const QList<HostLogEntry> entries = process.logEntries();
+        bool timestampsValid = !entries.isEmpty();
+        bool hasStdout = false;
+        bool hasStderr = false;
+        for (const HostLogEntry &entry : entries) {
+            timestampsValid = timestampsValid && entry.timestamp.isValid();
+            if (entry.text.contains(QStringLiteral("out-line")) && !entry.isStderr)
+                hasStdout = true;
+            if (entry.text.contains(QStringLiteral("err-line")) && entry.isStderr)
+                hasStderr = true;
+        }
+        check(timestampsValid, QStringLiteral("every log entry has a valid timestamp"));
+        check(hasStdout, QStringLiteral("stdout log is not marked as stderr"));
+        check(hasStderr, QStringLiteral("stderr log is marked as stderr"));
+        const QString logFile = QDir(temp.path()).filePath(QStringLiteral("saved-logs.txt"));
+        QString saveError;
+        check(process.saveLogs(logFile, &saveError), QStringLiteral("logs save to a text file: ") + saveError);
+        QFile saved(logFile);
+        const bool opened = saved.open(QIODevice::ReadOnly);
+        const QByteArray savedText = opened ? saved.readAll() : QByteArray();
+        check(opened && savedText.contains(QByteArrayLiteral("out-line")) && savedText.contains(QByteArrayLiteral("[stderr] err-line")),
+              QStringLiteral("saved log file contains timestamped stdout and marked stderr lines"));
+        check(!savedText.isEmpty() && savedText.contains(QByteArrayLiteral("] [stderr] ")),
+              QStringLiteral("saved log file uses timestamp and stderr markers"));
+    }
+
     // 2. Non-zero exit code is reported as an error.
     {
         HostProcess process(makeConfig(temp.path(), QStringLiteral("cmd"),
