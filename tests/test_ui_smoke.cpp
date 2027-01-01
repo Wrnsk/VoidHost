@@ -274,6 +274,8 @@ int main(int argc, char *argv[])
         auto *logCopyButton = window.findChild<QPushButton *>(QStringLiteral("LogCopyButton"));
         auto *logSaveButton = window.findChild<QPushButton *>(QStringLiteral("LogSaveButton"));
         check(logFilter != nullptr, QStringLiteral("log filter field exists"));
+        check(logFilter && logFilter->placeholderText().contains(QStringLiteral("Поиск")),
+              QStringLiteral("log search field placeholder says Search"));
         check(logCopyButton != nullptr, QStringLiteral("log copy button exists"));
         check(logSaveButton != nullptr, QStringLiteral("log save button exists"));
         if (logFilter) {

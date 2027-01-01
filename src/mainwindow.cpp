@@ -396,10 +396,10 @@ void MainWindow::createCentralContent()
     logHeader->addStretch();
     m_logFilterEdit = new QLineEdit(m_logPanel);
     m_logFilterEdit->setObjectName(QStringLiteral("LogFilter"));
-    m_logFilterEdit->setPlaceholderText(tr("Фильтр логов…"));
+    m_logFilterEdit->setPlaceholderText(tr("Поиск по логам…"));
     m_logFilterEdit->setClearButtonEnabled(true);
     m_logFilterEdit->setMaximumWidth(240);
-    m_logFilterEdit->setToolTip(tr("Показывать только строки с этим текстом (без учёта регистра)"));
+    m_logFilterEdit->setToolTip(tr("Оставить строки, содержащие этот текст (без учёта регистра)"));
     connect(m_logFilterEdit, &QLineEdit::textChanged, this, [this](const QString &) { updateLogView(); });
 
     auto *logCopyButton = new QPushButton(tr("Копировать"), m_logPanel);
